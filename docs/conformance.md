@@ -39,6 +39,16 @@ build.
 |---|---|---|
 | `fixtures/oracle/vowel-150.json` | `synthetic-truth` | Exact resonator parameters for the synthetic reference. |
 
+## Sourced recordings
+
+The current reference is synthesised locally. For any recording that comes from an
+external corpus, keep the source and licence record in the repository next to the
+bytes: add a `<recording>.source.md` sidecar and an entry in
+[`fixtures/VOICE-CORPORA.md`](../fixtures/VOICE-CORPORA.md). The catalogue lists
+openly licensable corpora suitable for demos and e2e baselines; the licence gate
+there applies to every recording. `npm run test:release` fails if a WAV has no
+sidecar or if a corpus entry loses its licence, source URL or attribution.
+
 ## Producing a Praat oracle (pending)
 
 Praat is GPL and ships nothing; it is an offline oracle run on a developer machine. To
