@@ -17,6 +17,8 @@
     "src/pad/pad-model.ts",
     "src/pad/summary.ts",
     "src/pad/trend-view.ts",
+    "src/monitor/stats.ts",
+    "src/monitor/targets.ts",
     "src/store/**/*.ts"
   ]
 }

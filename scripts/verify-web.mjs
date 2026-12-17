@@ -47,10 +47,16 @@ async function main() {
         "enable-local-history": true,
         "enable-history-ab": true,
         "enable-longitudinal-trends": true,
+        "enable-fullscreen-monitor": true,
       };
     });
     const page = await context.newPage();
     await page.goto(BASE);
+
+    check(
+      "the full-screen monitor link is offered when enabled",
+      await page.getByRole("link", { name: "Open the full-screen monitor" }).isVisible(),
+    );
 
     check(
       "microphone permission panel shows",
@@ -142,6 +148,51 @@ async function main() {
     check(
       "Try again re-runs the export",
       retried !== null && /\.zip$/.test(retried.suggestedFilename()),
+    );
+
+    // Full-screen monitor page (issue #14).
+    await page.goto(`${BASE}/monitor.html`);
+    check(
+      "monitor opens on its target setup",
+      await page.getByRole("heading", { name: "Set your targets" }).isVisible(),
+    );
+
+    await page.getByRole("button", { name: "Start monitoring" }).click();
+    await page
+      .locator("#monitor-live")
+      .waitFor({ state: "visible", timeout: 15000 })
+      .then(() => check("monitor reaches the live view", true))
+      .catch(() => check("monitor reaches the live view", false));
+
+    await page
+      .waitForFunction(
+        () => /\d+ frames analysed/.test(document.getElementById("monitor-frames")?.textContent ?? ""),
+        null,
+        { timeout: 20000 },
+      )
+      .then(() => check("monitor receives frames from the core", true))
+      .catch(() => check("monitor receives frames from the core", false));
+
+    await page.getByRole("button", { name: "End session" }).click();
+    await page
+      .getByRole("heading", { name: "Session statistics" })
+      .waitFor({ state: "visible", timeout: 5000 })
+      .then(() => check("monitor reports statistics after a session", true))
+      .catch(() => check("monitor reports statistics after a session", false));
+
+    const statsLines = await page.locator("#monitor-stats-lines li").allTextContents();
+    check(
+      "statistics cover both pitch and resonance",
+      statsLines.length === 2 && /Pitch:/.test(statsLines[0]) && /Resonance:/.test(statsLines[1]),
+    );
+    check(
+      "each channel gives the four measures or an honest no-data line",
+      statsLines.length === 2 &&
+        statsLines.every(
+          (line) =>
+            (/average/.test(line) && /median/.test(line) && /max/.test(line) && /min/.test(line)) ||
+            /no data/.test(line),
+        ),
     );
   } finally {
     if (browser) await browser.close();
