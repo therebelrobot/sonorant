@@ -7,6 +7,7 @@
       http-equiv="Content-Security-Policy"
       content="default-src 'self'; connect-src 'none'"
     />
+    <link rel="stylesheet" href="./site.css" />
     <title>Sonorant</title>
   </head>
   <body>
@@ -128,6 +129,17 @@
             </p>
             <button id="export-run" type="button">Export history</button>
             <p id="export-status" role="status" aria-live="polite"></p>
+
+            <section
+              id="export-error"
+              role="alert"
+              aria-labelledby="export-error-heading"
+              hidden
+            >
+              <h5 id="export-error-heading"></h5>
+              <p id="export-error-body"></p>
+              <button id="export-retry" type="button"></button>
+            </section>
 
             <p>
               <label for="import-file">Import a history file</label>

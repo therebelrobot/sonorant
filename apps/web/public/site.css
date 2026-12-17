@@ -1,0 +1,5 @@
+/* Phase 6 S4.1: the retry action is a real target (WCAG 2.5.8, >= 24 CSS px). */
+#export-retry {
+  min-width: 44px;
+  min-height: 44px;
+}
