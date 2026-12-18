@@ -23,6 +23,8 @@ import { fromBundle, toBundle } from "./store/bundle.ts";
 import { ensureMeasureVersion, getAll, openDatabase, putRows } from "./store/indexed-db.ts";
 import { isEnabled } from "./flags.ts";
 import { APP_VERSION } from "./version.ts";
+import { SCHEMA_VERSION } from "./store/schema.ts";
+import { DIAGNOSTICS_COPY, audioPathFromStream, createDiagnostics } from "./diagnostics.ts";
 
 const PANELS = ["insecure", "permission", "denied", "practice", "status", "checking"];
 const MAX_SESSION_FRAMES = 20000;
@@ -45,16 +47,18 @@ const seenFlags = new Set();
 let sessionFrames = [];
 let sessionStartedAt = null;
 const versions = { coreVersion: "unknown", abiVersion: 0 };
+const diagnostics = createDiagnostics({ appVersion: APP_VERSION, schemaVersion: SCHEMA_VERSION });
 
 const db = () => (dbPromise ??= openDatabase(window.indexedDB));
 
-function onFrames(frames, count) {
+function onFrames(frames, count, meta) {
   framesSeen += count ?? frames.length / FRAME_WORDS;
   const counter = el("frame-count");
   if (counter) counter.textContent = `${framesSeen} frames analysed`;
   if (!pad) return;
 
   const decoded = decodeFrames(frames);
+  diagnostics.addFrames(decoded, meta ?? {});
   for (const frame of decoded) {
     pad.push(frame);
     if (sessionStartedAt === null) sessionStartedAt = Date.now();
@@ -70,11 +74,30 @@ function onFrames(frames, count) {
     renderSummary(current);
   }
   el("pad-flags").textContent = seenFlags.size ? [...seenFlags].join(", ") : "none";
+  if (!el("diagnostics-view")?.hidden) renderDiagnostics();
 }
 
 function onVersions(data) {
   versions.coreVersion = data.coreVersion;
   versions.abiVersion = data.abiVersion;
+  diagnostics.setVersions(data);
+  if (!el("diagnostics-view")?.hidden) renderDiagnostics();
+}
+
+function renderDiagnostics() {
+  const report = diagnostics.report();
+  const list = el("diagnostics-list");
+  if (!list) return;
+  list.replaceChildren(
+    ...report.metrics.flatMap((row) => {
+      const term = document.createElement("dt");
+      term.textContent = row.label;
+      const value = document.createElement("dd");
+      value.textContent = row.value;
+      return [term, value];
+    }),
+  );
+  el("diagnostics-thresholds").replaceChildren(...report.warnings.map((w) => listItem(w.text)));
 }
 
 function renderSummary(frame) {
@@ -370,6 +393,10 @@ function applyCopy() {
   el("denied-heading").textContent = COPY.denied.heading;
   el("denied-body").textContent = COPY.denied.body;
   el("retry").textContent = COPY.denied.action;
+
+  el("diagnostics-local").textContent = DIAGNOSTICS_COPY.localOnly;
+  el("diagnostics-helper").textContent = DIAGNOSTICS_COPY.copyHelper;
+  el("diagnostics-copy").textContent = DIAGNOSTICS_COPY.copy;
 }
 
 async function attempt() {
@@ -381,6 +408,7 @@ async function attempt() {
   try {
     const stream = await openMicrophone(window);
     pipeline = await startCapture(stream, { onFrames, onRecording, onVersions, context });
+    diagnostics.setAudioPath(audioPathFromStream(stream, { sampleRate: pipeline.sampleRate }));
     pad = new PadView(el("pad"));
     recording = "off";
     renderRecording();
@@ -427,6 +455,35 @@ el("trend-open").addEventListener("click", () => {
   if (isEnabled("enable-longitudinal-trends")) showTrend();
 });
 el("measurements-open").addEventListener("click", showMeasurements);
+el("diagnostics-open").addEventListener("click", () => {
+  const view = el("diagnostics-view");
+  const opening = view.hidden;
+  view.hidden = !opening;
+  el("diagnostics-open").setAttribute("aria-expanded", opening ? "true" : "false");
+  if (opening) renderDiagnostics();
+});
+el("diagnostics-copy").addEventListener("click", async () => {
+  const button = el("diagnostics-copy");
+  const status = el("diagnostics-status");
+  const error = el("diagnostics-copy-error");
+  const fallback = el("diagnostics-fallback");
+  error.hidden = true;
+  fallback.hidden = true;
+  status.textContent = "";
+  button.textContent = DIAGNOSTICS_COPY.preparing;
+  const text = diagnostics.redactedText();
+  try {
+    await navigator.clipboard.writeText(text);
+    status.textContent = DIAGNOSTICS_COPY.copied;
+  } catch {
+    error.hidden = false;
+    error.textContent = DIAGNOSTICS_COPY.copyFailed;
+    fallback.hidden = false;
+    fallback.value = text;
+  } finally {
+    button.textContent = DIAGNOSTICS_COPY.copy;
+  }
+});
 el("trend-channel").addEventListener("change", () => {
   if (isEnabled("enable-longitudinal-trends")) showTrend();
 });

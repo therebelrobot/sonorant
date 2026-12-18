@@ -73,6 +73,23 @@ async function main() {
       .then(() => check("frames flow through the wasm core", true))
       .catch(() => check("frames flow through the wasm core", false));
 
+    await page.getByRole("button", { name: "Diagnostics" }).click();
+    check(
+      "diagnostics panel opens on request",
+      await page.getByRole("heading", { name: "Diagnostics" }).isVisible(),
+    );
+    check(
+      "diagnostics states it stays on the device",
+      /never sent anywhere/.test(await page.locator("#diagnostics-local").textContent()),
+    );
+    const diagnosticsText = await page.locator("#diagnostics-list").textContent();
+    check(
+      "diagnostics shows latency, versions and audio path",
+      /Analysis latency p50 \/ p95/.test(diagnosticsText) &&
+        /App version/.test(diagnosticsText) &&
+        /Sample rate/.test(diagnosticsText),
+    );
+
     await page.getByRole("button", { name: "Finish session" }).click();
     await page
       .waitForFunction(
