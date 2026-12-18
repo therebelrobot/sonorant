@@ -49,14 +49,37 @@ export class CaptureProcessorCore {
     this.chunker = createChunker(chunkSize);
     this.post = post;
     this.chunksSent = 0;
+    this.capturedSamples = 0;
+    this.droppedSamples = 0;
+    this.lastPosition = null;
+    this.lastBlockLength = 0;
   }
 
-  /** `inputs` is `[[channel0, ...], ...]`; only channel 0 is used (mono). */
-  process(inputs) {
+  captureStats() {
+    return { capturedSamples: this.capturedSamples, droppedSamples: this.droppedSamples };
+  }
+
+  /**
+   * `inputs` is `[[channel0, ...], ...]`; only channel 0 is used (mono).
+   * `position` is the worklet's `currentFrame`, used to count dropped frames.
+   */
+  process(inputs, position) {
     const channel = inputs && inputs[0] && inputs[0][0];
-    if (channel && channel.length) {
+    const blockLength = channel && channel.length ? channel.length : 0;
+
+    if (Number.isFinite(position)) {
+      if (this.lastPosition !== null && this.lastBlockLength > 0) {
+        const expected = this.lastPosition + this.lastBlockLength;
+        if (position > expected) this.droppedSamples += position - expected;
+      }
+      this.lastPosition = position;
+    }
+
+    if (blockLength > 0) {
+      this.lastBlockLength = blockLength;
+      this.capturedSamples += blockLength;
       for (const chunk of this.chunker.push(channel)) {
-        this.post({ type: PCM, samples: chunk }, [chunk.buffer]);
+        this.post({ type: PCM, samples: chunk, capture: this.captureStats() }, [chunk.buffer]);
         this.chunksSent += 1;
       }
     }
@@ -75,7 +98,8 @@ if (typeof registerProcessor === "function" && typeof AudioWorkletProcessor === 
     }
 
     process(inputs) {
-      return this.core.process(inputs);
+      const position = typeof currentFrame === "number" ? currentFrame : undefined;
+      return this.core.process(inputs, position);
     }
   }
   registerProcessor("sonorant-capture", SonorantCaptureProcessor);

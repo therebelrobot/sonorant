@@ -64,8 +64,9 @@ export async function startCapture(
       }
       return;
     }
-    if (data && data.type === FRAMES) onFrames?.(data.frames, data.count);
-    else if (data && data.type === RECORDING) onRecording?.(data.state, data.detail);
+    if (data && data.type === FRAMES) {
+      onFrames?.(data.frames, data.count, { latencyMs: data.latencyMs, capture: data.capture });
+    } else if (data && data.type === RECORDING) onRecording?.(data.state, data.detail);
     else if (data && data.type === VERSIONS) onVersions?.(data);
     else if (data && data.type === ERROR) onError?.(data.message);
   });
@@ -74,7 +75,12 @@ export async function startCapture(
     const data = event.data;
     if (data && data.type === PCM) {
       worker.postMessage(
-        { type: PCM, samples: data.samples, sampleRate: context.sampleRate },
+        {
+          type: PCM,
+          samples: data.samples,
+          sampleRate: context.sampleRate,
+          capture: data.capture,
+        },
         [data.samples.buffer],
       );
     }

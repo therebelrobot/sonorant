@@ -31,6 +31,7 @@ let engine = null;
 let sampleRate = 44100;
 let recorder = null;
 let announcedVersions = false;
+let captureStats = null;
 
 function recorderFor(rate) {
   if (!recorder) {
@@ -104,10 +105,17 @@ self.addEventListener("message", async (event) => {
     // Recording is off by default: this is a no-op unless the member turned it on.
     if (recorder) await recorder.push(data.samples);
 
+    if (data.capture) captureStats = data.capture;
+    const startedAt = performance.now();
     const count = engine.push(data.samples);
+    const elapsedMs = performance.now() - startedAt;
     if (count > 0) {
       const frames = framesView(engine).slice();
-      self.postMessage({ type: FRAMES, frames, count, words: FRAME_WORDS }, [frames.buffer]);
+      const latencyMs = elapsedMs / count;
+      self.postMessage(
+        { type: FRAMES, frames, count, words: FRAME_WORDS, latencyMs, capture: captureStats },
+        [frames.buffer],
+      );
     }
   } catch (error) {
     self.postMessage({ type: ERROR, message: String(error) });

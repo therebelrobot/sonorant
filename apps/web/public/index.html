@@ -66,6 +66,33 @@
           <ul id="summary-lines"></ul>
         </section>
 
+        <div id="diagnostics">
+          <button
+            id="diagnostics-open"
+            type="button"
+            aria-expanded="false"
+            aria-controls="diagnostics-view"
+          >
+            Diagnostics
+          </button>
+          <section id="diagnostics-view" aria-labelledby="diagnostics-heading" hidden>
+            <h3 id="diagnostics-heading">Diagnostics</h3>
+            <p id="diagnostics-local"></p>
+            <dl id="diagnostics-list"></dl>
+            <ul id="diagnostics-thresholds"></ul>
+            <button id="diagnostics-copy" type="button"></button>
+            <p id="diagnostics-helper"></p>
+            <p id="diagnostics-status" role="status" aria-live="polite"></p>
+            <p id="diagnostics-copy-error" role="alert" hidden></p>
+            <textarea
+              id="diagnostics-fallback"
+              readonly
+              hidden
+              aria-label="Diagnostics text"
+            ></textarea>
+          </section>
+        </div>
+
         <section id="history" aria-labelledby="history-heading">
           <h3 id="history-heading">History</h3>
           <p id="history-status" role="status" aria-live="polite"></p>
