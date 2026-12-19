@@ -94,6 +94,38 @@ async function main() {
       "export downloads an archive",
       download !== null && /\.zip$/.test(download.suggestedFilename()),
     );
+
+    // §4.2 gap: a blocked/full write must show the S4.1 alert, not a bare status line.
+    await page.evaluate(() => {
+      window.__realCreateObjectURL__ = URL.createObjectURL;
+      URL.createObjectURL = () => { throw new Error("storage full"); };
+    });
+    await page.locator("#export-run").click();
+    await page
+      .waitForFunction(() => !document.getElementById("export-error")?.hidden, null, { timeout: 5000 })
+      .then(() => check("export write failure shows the error state", true))
+      .catch(() => check("export write failure shows the error state", false));
+    const exportErrorText = (await page.locator("#export-error").textContent()) ?? "";
+    check(
+      "export error states nothing was changed and offers a retry",
+      exportErrorText.includes("Export could not be saved") &&
+        exportErrorText.includes("Nothing was changed.") &&
+        (await page.locator("#export-retry").textContent()) === "Try again",
+    );
+    check(
+      "export error is an alert region",
+      (await page.locator("#export-error").getAttribute("role")) === "alert",
+    );
+    await page.evaluate(() => {
+      URL.createObjectURL = window.__realCreateObjectURL__;
+    });
+    const retryDownload = page.waitForEvent("download", { timeout: 20000 }).catch(() => null);
+    await page.locator("#export-retry").click();
+    const retried = await retryDownload;
+    check(
+      "Try again re-runs the export",
+      retried !== null && /\.zip$/.test(retried.suggestedFilename()),
+    );
   } finally {
     if (browser) await browser.close();
     server.kill();

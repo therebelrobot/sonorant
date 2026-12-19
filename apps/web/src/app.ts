@@ -20,6 +20,7 @@ import { buildTrendSeries, segmentDistribution, trendPoints, trendTextAlternativ
 import { MEASUREMENT_COPY, measurementLines, measurementRows } from "./store/measurements.ts";
 import { TrendView } from "./pad/trend-view.ts";
 import { fromBundle, toBundle } from "./store/bundle.ts";
+import { exportFailure } from "./store/export.ts";
 import { ensureMeasureVersion, getAll, openDatabase, putRows } from "./store/indexed-db.ts";
 import { isEnabled } from "./flags.ts";
 import { APP_VERSION } from "./version.ts";
@@ -319,6 +320,22 @@ async function exportHistory() {
   el("export-status").textContent = "Export saved to your device.";
 }
 
+/** S4.1 error state. The alert says plainly that nothing was changed (§4.2 gap). */
+function showExportError() {
+  const { heading, body, action } = exportFailure();
+  el("export-error-heading").textContent = heading;
+  el("export-error-body").textContent = body;
+  el("export-retry").textContent = action;
+  el("export-error").hidden = false;
+}
+
+/** A fresh attempt clears any stale outcome, success or failure. */
+function runExport() {
+  el("export-error").hidden = true;
+  el("export-status").textContent = "";
+  exportHistory().catch(showExportError);
+}
+
 async function describeImportFile(event) {
   const file = event.target.files?.[0];
   if (!file) return;
@@ -430,11 +447,8 @@ el("measurements-open").addEventListener("click", showMeasurements);
 el("trend-channel").addEventListener("change", () => {
   if (isEnabled("enable-longitudinal-trends")) showTrend();
 });
-el("export-run").addEventListener("click", () => {
-  exportHistory().catch(() => {
-    el("export-status").textContent = "Export failed.";
-  });
-});
+el("export-run").addEventListener("click", runExport);
+el("export-retry").addEventListener("click", runExport);
 el("import-file").addEventListener("change", (event) => {
   describeImportFile(event).catch(() => {});
 });
