@@ -86,12 +86,16 @@ async function main() {
     check("no console errors", consoleErrors.length === 0, consoleErrors.join(" | "));
 
     // The live path loads the real WASM core and captures the (fake) microphone.
+    // The fake device is not a voiced vowel, so the smoothed pad correctly draws
+    // no points for those low-confidence frames; frames reaching the summary are
+    // what proves the analysis path ran in the browser.
     await page.goto(`${BASE}#/visualizations`, { waitUntil: "networkidle" });
     await page.getByRole("button", { name: "Live microphone" }).click();
     await page.getByRole("button", { name: "Start microphone" }).click();
     const live = await page
       .waitForFunction(
-        () => (document.querySelectorAll("figure.sonorant-pad circle").length ?? 0) > 5,
+        () =>
+          (document.querySelector(".sonorant-summary__lines")?.textContent ?? "").includes("Pitch:"),
         null,
         { timeout: 20000 },
       )
