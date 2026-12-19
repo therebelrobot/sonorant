@@ -84,6 +84,14 @@ test("lines carry duration, voicing, confidence, flags and the caveat", () => {
   assert.match(text, /no calibration/);
 });
 
+test("a summary with no voiced frames says so in plain language", () => {
+  const text = measurementLines(
+    summary({ voiced_fraction: 0, f0: null, formants: [] }),
+  ).join(" ");
+  assert.match(text, /0% voiced/);
+  assert.match(text, /No voiced sound was captured in this session\./);
+});
+
 test("formatMeasure uses the reader's locale", () => {
   assert.equal(formatMeasure(1234.5, 1, { locale: "de-DE" }), "1.234,5");
   assert.equal(formatMeasure(180, 0), "180");

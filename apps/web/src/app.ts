@@ -21,6 +21,7 @@ import { MEASUREMENT_COPY, measurementLines, measurementRows } from "./store/mea
 import { TrendView } from "./pad/trend-view.ts";
 import { fromBundle, toBundle } from "./store/bundle.ts";
 import { exportFailure } from "./store/export.ts";
+import { SessionVoiceState, noVoiceStatus, sessionVoiceState } from "./store/session.ts";
 import { ensureMeasureVersion, getAll, openDatabase, putRows } from "./store/indexed-db.ts";
 import { isEnabled } from "./flags.ts";
 import { APP_VERSION } from "./version.ts";
@@ -458,6 +459,10 @@ el("record-toggle").addEventListener("click", () =>
 );
 el("recording-continue").addEventListener("click", () => pipeline?.setRecording(false));
 el("finish").addEventListener("click", async () => {
+  if (sessionVoiceState(sessionFrames) === SessionVoiceState.UNVOICED) {
+    el("history-status").textContent = noVoiceStatus();
+    return;
+  }
   const saved = await persistSession().catch(() => false);
   el("history-status").textContent = saved
     ? "Session saved to this device."

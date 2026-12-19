@@ -3,11 +3,44 @@
 // Exits non-zero on any failure.
 
 import { spawn } from "node:child_process";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 
 import { chromium } from "playwright";
 
 const PORT = Number(process.env.SONORANT_WEB_PORT ?? 4173);
 const BASE = `http://localhost:${PORT}`;
+const REPO_ROOT = fileURLToPath(new URL("..", import.meta.url));
+const VOWEL_WAV = join(REPO_ROOT, "fixtures", "reference", "vowel-150.wav");
+
+/** A 16-bit PCM silence WAV that Chromium's fake capture device can loop. */
+function writeSilenceWav(path, { seconds = 2, sampleRate = 44100 } = {}) {
+  const dataSize = sampleRate * seconds * 2;
+  const wav = Buffer.alloc(44 + dataSize);
+  wav.write("RIFF", 0);
+  wav.writeUInt32LE(36 + dataSize, 4);
+  wav.write("WAVE", 8);
+  wav.write("fmt ", 12);
+  wav.writeUInt32LE(16, 16);
+  wav.writeUInt16LE(1, 20);
+  wav.writeUInt16LE(1, 22);
+  wav.writeUInt32LE(sampleRate, 24);
+  wav.writeUInt32LE(sampleRate * 2, 28);
+  wav.writeUInt16LE(2, 32);
+  wav.writeUInt16LE(16, 34);
+  wav.write("data", 36);
+  wav.writeUInt32LE(dataSize, 40);
+  writeFileSync(path, wav);
+}
+
+const waitForFrames = (page) =>
+  page.waitForFunction(
+    () => /\d+ frames analysed/.test(document.getElementById("frame-count")?.textContent ?? ""),
+    null,
+    { timeout: 20000 },
+  );
 
 const failures = [];
 function check(label, ok, detail = "") {
@@ -35,11 +68,20 @@ async function main() {
     { stdio: "ignore" },
   );
 
+  const workDir = mkdtempSync(join(tmpdir(), "sonorant-web-"));
+  const silenceWav = join(workDir, "silence.wav");
+  writeSilenceWav(silenceWav);
+
   let browser;
+  let silentBrowser;
   try {
     await waitForServer();
     browser = await chromium.launch({
-      args: ["--use-fake-ui-for-media-stream", "--use-fake-device-for-media-stream"],
+      args: [
+        "--use-fake-ui-for-media-stream",
+        "--use-fake-device-for-media-stream",
+        `--use-file-for-fake-audio-capture=${VOWEL_WAV}`,
+      ],
     });
     const context = await browser.newContext();
     await context.addInitScript(() => {
@@ -64,14 +106,17 @@ async function main() {
       .then(() => check("reaches the live practice view", true))
       .catch(() => check("reaches the live practice view", false));
 
+    await waitForFrames(page)
+      .then(() => check("frames flow through the wasm core", true))
+      .catch(() => check("frames flow through the wasm core", false));
+
     await page
       .waitForFunction(
-        () => /\d+ frames analysed/.test(document.getElementById("frame-count")?.textContent ?? ""),
+        () => /Pitch: \d+ Hz/.test(document.getElementById("summary-lines")?.textContent ?? ""),
         null,
         { timeout: 20000 },
       )
-      .then(() => check("frames flow through the wasm core", true))
-      .catch(() => check("frames flow through the wasm core", false));
+      .catch(() => {});
 
     await page.getByRole("button", { name: "Diagnostics" }).click();
     check(
@@ -143,9 +188,62 @@ async function main() {
       "Try again re-runs the export",
       retried !== null && /\.zip$/.test(retried.suggestedFilename()),
     );
+
+    await browser.close();
+    browser = null;
+
+    // A session with no voiced frames (silence, TDD §4.1) gets its own state and
+    // is not written to history (§4.2 gap).
+    silentBrowser = await chromium.launch({
+      args: [
+        "--use-fake-ui-for-media-stream",
+        "--use-fake-device-for-media-stream",
+        `--use-file-for-fake-audio-capture=${silenceWav}`,
+      ],
+    });
+    const silentContext = await silentBrowser.newContext();
+    await silentContext.addInitScript(() => {
+      window.__SONORANT_FLAGS__ = { "enable-local-history": true };
+    });
+    const silentPage = await silentContext.newPage();
+    await silentPage.goto(BASE);
+    await silentPage.getByRole("button", { name: "Allow microphone" }).click();
+    await waitForFrames(silentPage).catch(() => {});
+    await silentPage
+      .waitForFunction(
+        () => /unvoiced/.test(document.getElementById("summary-lines")?.textContent ?? ""),
+        null,
+        { timeout: 10000 },
+      )
+      .catch(() => {});
+    await silentPage.getByRole("button", { name: "Finish session" }).click();
+    await silentPage
+      .waitForFunction(
+        () => /No voiced sound was captured/.test(document.getElementById("history-status")?.textContent ?? ""),
+        null,
+        { timeout: 5000 },
+      )
+      .catch(() => {});
+    const silentStatus = await silentPage.locator("#history-status").textContent();
+    check(
+      "a silent session says no voiced sound was captured",
+      /No voiced sound was captured/.test(silentStatus),
+    );
+    check(
+      "a silent session is not saved",
+      !/Session saved to this device/.test(silentStatus),
+    );
+    await silentPage.getByRole("button", { name: "Open history" }).click();
+    await silentPage.waitForTimeout(200);
+    check(
+      "a silent session is absent from history",
+      /No sessions yet/.test(await silentPage.locator("#history-list").textContent()),
+    );
   } finally {
     if (browser) await browser.close();
+    if (silentBrowser) await silentBrowser.close();
     server.kill();
+    rmSync(workDir, { recursive: true, force: true });
   }
 
   if (failures.length > 0) {
