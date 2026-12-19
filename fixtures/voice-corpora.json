@@ -1,0 +1,106 @@
+{
+  "catalog_format": 1,
+  "scope": "Openly licensable voice recordings suitable for Sonorant demos and end-to-end tests.",
+  "licence_gate": {
+    "allowed": ["Public-Domain", "CC0-1.0", "CC-BY-4.0"],
+    "needs_review": ["CC-BY-SA-4.0", "click-through or per-dataset terms"],
+    "rule": "Only an allowed licence may be vendored into this repository. A needs_review licence needs Aster's written sign-off first."
+  },
+  "corpora": [
+    {
+      "id": "mini-librispeech",
+      "name": "Mini LibriSpeech ASR corpus (OpenSLR SLR31)",
+      "licence": "CC-BY-4.0",
+      "licence_url": "https://creativecommons.org/licenses/by/4.0/",
+      "source_url": "https://www.openslr.org/31",
+      "speakers": "multiple",
+      "sample_rate_hz": 16000,
+      "size": "dev-clean-2 126 MB; train-clean-5 332 MB",
+      "use": ["e2e", "demos"],
+      "attribution": "LibriSpeech ASR corpus (Vassil Panayotov, Guoguo Chen, Daniel Povey, Sanjeev Khudanpur; ICASSP 2015), CC BY 4.0, via OpenSLR SLR31 <https://www.openslr.org/31>.",
+      "notes": "A subset of LibriSpeech made expressly for regression testing. Smallest multi-speaker clean set here; use dev-clean-2 for e2e."
+    },
+    {
+      "id": "librispeech",
+      "name": "LibriSpeech ASR corpus (OpenSLR SLR12)",
+      "licence": "CC-BY-4.0",
+      "licence_url": "https://creativecommons.org/licenses/by/4.0/",
+      "source_url": "https://www.openslr.org/12",
+      "speakers": "multiple",
+      "sample_rate_hz": 16000,
+      "size": "test-clean 346 MB; train-clean-100 6.3 GB; full corpus ~1000 h",
+      "use": ["e2e", "demos", "baselines"],
+      "attribution": "LibriSpeech ASR corpus (Vassil Panayotov, Guoguo Chen, Daniel Povey, Sanjeev Khudanpur; ICASSP 2015), CC BY 4.0, via OpenSLR SLR12 <https://www.openslr.org/12>.",
+      "notes": "Read English speech derived from LibriVox, segmented and aligned. test-clean is the practical multi-speaker starting point."
+    },
+    {
+      "id": "librivox",
+      "name": "LibriVox",
+      "licence": "Public-Domain",
+      "licence_url": "https://librivox.org/pages/public-domain/",
+      "source_url": "https://librivox.org/",
+      "speakers": "multiple",
+      "sample_rate_hz": null,
+      "size": "catalogue; individual chapters are free to download",
+      "use": ["demos", "baselines"],
+      "attribution": "Recordings by LibriVox volunteers, public domain in the USA <https://librivox.org/pages/public-domain/>. Attribution appreciated but not required.",
+      "notes": "Many readers and languages; raw chapter files need segmentation. Public-domain status is determined under US law — check local status before redistributing outside the US."
+    },
+    {
+      "id": "lj-speech",
+      "name": "The LJ Speech Dataset",
+      "licence": "Public-Domain",
+      "licence_url": "https://librivox.org/pages/public-domain/",
+      "source_url": "https://keithito.com/LJ-Speech-Dataset/",
+      "speakers": 1,
+      "sample_rate_hz": 22050,
+      "size": "13,100 clips, ~24 h, 2.6 GB",
+      "use": ["demos"],
+      "attribution": "Keith Ito and Linda Johnson, The LJ Speech Dataset, 2017 <https://keithito.com/LJ-Speech-Dataset/>. Public domain; no attribution required.",
+      "notes": "One steady speaker (Linda Johnson), 22.05 kHz mono 16-bit PCM WAV. Good for a pitch/resonance demo, not for speaker diversity. Original LibriVox MP3s may carry encoding artifacts."
+    },
+    {
+      "id": "vctk",
+      "name": "CSTR VCTK Corpus v0.92",
+      "licence": "CC-BY-4.0",
+      "licence_url": "https://creativecommons.org/licenses/by/4.0/",
+      "source_url": "https://doi.org/10.7488/ds/2645",
+      "speakers": 110,
+      "sample_rate_hz": 48000,
+      "size": "VCTK-Corpus-0.92.zip 10.94 GB",
+      "use": ["demos", "baselines"],
+      "attribution": "Yamagishi, Veaux & MacDonald (2019), CSTR VCTK Corpus v0.92, University of Edinburgh, CC BY 4.0, doi:10.7488/ds/2645.",
+      "notes": "110 English speakers with varied accents, ~400 sentences each, recorded in a hemi-anechoic chamber. Distributed at 48 kHz / 16-bit. Strongest choice for cross-speaker formant baselines."
+    },
+    {
+      "id": "librtts",
+      "name": "LibriTTS corpus (OpenSLR SLR60)",
+      "licence": "CC-BY-4.0",
+      "licence_url": "https://creativecommons.org/licenses/by/4.0/",
+      "source_url": "https://www.openslr.org/60",
+      "speakers": "multiple",
+      "sample_rate_hz": 24000,
+      "size": "test-clean 1.2 GB; full corpus ~585 h",
+      "use": ["demos", "baselines"],
+      "attribution": "Heiga Zen et al. (2019), LibriTTS: A Corpus Derived from LibriSpeech for Text-to-Speech, CC BY 4.0, via OpenSLR SLR60 <https://www.openslr.org/60>.",
+      "notes": "Multi-speaker English at 24 kHz, split at sentence breaks, with utterances carrying significant background noise excluded. Derived from the same LibriVox material as LibriSpeech."
+    }
+  ],
+  "review_required": [
+    {
+      "id": "common-voice",
+      "name": "Mozilla Common Voice",
+      "licence": "click-through or per-dataset terms",
+      "source_url": "https://commonvoice.mozilla.org/en/datasets",
+      "notes": "Historically CC0-1.0. Since October 2025 the datasets are distributed exclusively through Mozilla Data Collective under per-dataset terms, require an account/API key, and old mirrors were emptied. Do not vendor a copy or rely on old CC0 mirrors; review the current dataset terms with Aster first. Durable sources: <https://community.mozilladatacollective.com/faq-can-i-get-the-common-voice-or-other-mdc-datasets-from-other-platforms-like-github-or-hugging-face/> and <https://datacollective.mozillafoundation.org/api-reference>."
+    },
+    {
+      "id": "fsdd",
+      "name": "Free Spoken Digit Dataset (FSDD)",
+      "licence": "CC-BY-SA-4.0",
+      "licence_url": "https://creativecommons.org/licenses/by-sa/4.0/",
+      "source_url": "https://github.com/Jakobovski/free-spoken-digit-dataset",
+      "notes": "6 speakers, 3,000 spoken-digit recordings at 8 kHz. ShareAlike needs review before vendoring into an Unlicense repository; 8 kHz (4 kHz Nyquist) is marginal for upper formants, so pitch-only use. Versioned via Zenodo DOI <https://zenodo.org/badge/latestdoi/61622039>."
+    }
+  ]
+}
