@@ -23,6 +23,7 @@ import { fromBundle, toBundle } from "./store/bundle.ts";
 import { exportFailure } from "./store/export.ts";
 import { ensureMeasureVersion, getAll, openDatabase, putRows } from "./store/indexed-db.ts";
 import { isEnabled } from "./flags.ts";
+import { classifyImportFailure, importErrorCopy } from "./import-error.ts";
 import { APP_VERSION } from "./version.ts";
 import { SCHEMA_VERSION } from "./store/schema.ts";
 import { DIAGNOSTICS_COPY, audioPathFromStream, createDiagnostics } from "./diagnostics.ts";
@@ -359,13 +360,53 @@ function runExport() {
   exportHistory().catch(showExportError);
 }
 
+function clearImportError() {
+  const panel = el("import-error");
+  if (panel) panel.hidden = true;
+  el("import-error-heading").textContent = "";
+  el("import-error-body").textContent = "";
+  el("import-error-action").textContent = "";
+}
+
+function showImportError(kind) {
+  const copy = importErrorCopy(kind);
+  if (!copy) return false;
+  importBytes = null;
+  el("import-describe").textContent = "";
+  el("import-report").textContent = "";
+  el("import-file").value = "";
+  el("import-error-heading").textContent = copy.heading;
+  el("import-error-body").textContent = copy.body;
+  el("import-error-action").textContent = copy.action;
+  el("import-error").hidden = false;
+  return true;
+}
+
 async function describeImportFile(event) {
   const file = event.target.files?.[0];
   if (!file) return;
-  importBytes = new Uint8Array(await file.arrayBuffer());
+  clearImportError();
+  el("import-report").textContent = "";
+  const bytes = new Uint8Array(await file.arrayBuffer());
+  if (classifyImportFailure({ bytes })) {
+    el("import-describe").textContent = "";
+    showImportError("wrongType");
+    return;
+  }
   try {
-    el("import-describe").textContent = await pipeline.describeArchive(importBytes);
-  } catch {
+    const description = await pipeline.describeArchive(bytes);
+    if (classifyImportFailure({ bytes, description })) {
+      showImportError("wrongType");
+      return;
+    }
+    importBytes = bytes;
+    el("import-describe").textContent = description;
+  } catch (error) {
+    const message = String(error?.message ?? error);
+    if (classifyImportFailure({ bytes, message })) {
+      showImportError("wrongType");
+      return;
+    }
     importBytes = null;
     el("import-describe").textContent = "This file is not a Sonorant history archive.";
   }
@@ -390,7 +431,12 @@ async function runImport() {
     await putRows(database, "metric_series", merged.metric_series);
     el("import-report").textContent = report.line;
     await refreshHistory();
-  } catch {
+  } catch (error) {
+    const message = String(error?.message ?? error);
+    if (classifyImportFailure({ bytes: importBytes, message })) {
+      showImportError("wrongType");
+      return;
+    }
     el("import-report").textContent =
       "That passphrase did not open the file, or the file is damaged. Nothing was changed.";
   }
@@ -511,6 +557,12 @@ el("import-file").addEventListener("change", (event) => {
 });
 el("import-run").addEventListener("click", () => {
   runImport().catch(() => {});
+});
+el("import-error-action").addEventListener("click", () => {
+  const input = el("import-file");
+  input.value = "";
+  input.focus();
+  input.click();
 });
 window.addEventListener("pagehide", () => {
   pipeline?.stop();
