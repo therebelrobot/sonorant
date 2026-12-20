@@ -3,6 +3,7 @@
 // Exits non-zero on any failure.
 
 import { spawn } from "node:child_process";
+import { readFile } from "node:fs/promises";
 
 import { chromium } from "playwright";
 
@@ -13,6 +14,43 @@ const failures = [];
 function check(label, ok, detail = "") {
   console.log(`${ok ? "ok  " : "FAIL"} ${label}${detail ? ` — ${detail}` : ""}`);
   if (!ok) failures.push(label);
+}
+
+async function checkStartupFailure(browser, label, routePattern, handler, expectedHeading) {
+  const context = await browser.newContext();
+  let routeSeen = false;
+  await context.route(routePattern, (route) => {
+    routeSeen = true;
+    return handler(route);
+  });
+  const page = await context.newPage();
+  try {
+    await page.goto(BASE);
+    await page.getByRole("button", { name: "Allow microphone" }).click();
+    const heading = page.getByRole("heading", { name: expectedHeading });
+    await heading.waitFor({ timeout: 20000 }).catch(() => {});
+    check(`${label}: startup failure panel shows`, await heading.isVisible());
+    check(`${label}: route intercept applied`, routeSeen);
+    check(
+      `${label}: panel is role=alert`,
+      (await page.locator("#startup-error").getAttribute("role")) === "alert",
+    );
+    check(
+      `${label}: body says nothing was recorded`,
+      /Nothing was recorded/.test(await page.locator("#startup-error-body").textContent()),
+    );
+    check(`${label}: practice is hidden`, await page.locator("#practice").evaluate((n) => n.hidden));
+    check(
+      `${label}: not shown as microphone blocked`,
+      await page.locator("#denied").evaluate((n) => n.hidden),
+    );
+    check(
+      `${label}: reload action is shown`,
+      await page.locator("#startup-error-reload").isVisible(),
+    );
+  } finally {
+    await context.close();
+  }
 }
 
 async function waitForServer() {
@@ -142,6 +180,40 @@ async function main() {
     check(
       "Try again re-runs the export",
       retried !== null && /\.zip$/.test(retried.suggestedFilename()),
+    );
+
+    const wasm = await readFile(
+      new URL("../apps/web/dist/vendor/sonorant/pkg/sonorant_ffi_bg.wasm", import.meta.url),
+    );
+    const tampered = Buffer.from(wasm);
+    tampered[tampered.length - 1] ^= 0xff;
+    await checkStartupFailure(
+      browser,
+      "wasm checksum mismatch",
+      "**/vendor/sonorant/pkg/sonorant_ffi_bg.wasm",
+      (route) => route.fulfill({ status: 200, contentType: "application/wasm", body: tampered }),
+      "The analysis core file could not be checked",
+    );
+
+    await checkStartupFailure(
+      browser,
+      "CORE_ABI_VERSION mismatch",
+      "**/vendor/sonorant/dist/index.js",
+      async (route) => {
+        const response = await route.fetch();
+        const original = await response.text();
+        const modified = original.replace(
+          "var CORE_ABI_VERSION = 1;",
+          "var CORE_ABI_VERSION = 999;",
+        );
+        if (modified === original) throw new Error("could not alter CORE_ABI_VERSION");
+        await route.fulfill({
+          response,
+          body: modified,
+          headers: { ...response.headers(), "content-type": "text/javascript; charset=utf-8" },
+        });
+      },
+      "This app and its analysis core do not match",
     );
   } finally {
     if (browser) await browser.close();

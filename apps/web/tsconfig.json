@@ -17,6 +17,7 @@
     "src/pad/pad-model.ts",
     "src/pad/summary.ts",
     "src/pad/trend-view.ts",
+    "src/startup-error.ts",
     "src/store/**/*.ts"
   ]
 }
