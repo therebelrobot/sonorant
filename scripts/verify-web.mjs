@@ -94,6 +94,66 @@ async function main() {
       "export downloads an archive",
       download !== null && /\.zip$/.test(download.suggestedFilename()),
     );
+    const exportPath = download ? await download.path().catch(() => null) : null;
+
+    await page.locator("#import-file").setInputFiles({
+      name: "notes.txt",
+      mimeType: "text/plain",
+      buffer: Buffer.from("This is a plain text file, not a Sonorant archive."),
+    });
+    const importError = page.locator("#import-error");
+    await importError.waitFor({ state: "visible", timeout: 5000 }).catch(() => {});
+    check("wrong file type shows the import error panel", await importError.isVisible());
+    check(
+      "import error panel is role=alert",
+      (await importError.getAttribute("role")) === "alert",
+    );
+    check(
+      "import error heading names the wrong file type",
+      (await page.locator("#import-error-heading").textContent()) ===
+        "This file is not a Sonorant history archive",
+    );
+    check(
+      "import error body says nothing was imported",
+      /Nothing was imported/.test(await page.locator("#import-error-body").textContent()),
+    );
+    check(
+      "import error action offers recovery",
+      await page.getByRole("button", { name: "Choose another file" }).isVisible(),
+    );
+    check(
+      "wrong file type clears the prior description",
+      (await page.locator("#import-describe").textContent()) === "",
+    );
+    await page.getByRole("button", { name: "Import", exact: true }).click();
+    check(
+      "wrong file type is not ready to import",
+      /Choose a file first/.test(await page.locator("#import-report").textContent()),
+    );
+
+    if (exportPath) {
+      const chooserPromise = page.waitForEvent("filechooser", { timeout: 5000 }).catch(() => null);
+      await page.getByRole("button", { name: "Choose another file" }).click();
+      const chooser = await chooserPromise;
+      check("choosing another file opens the picker", chooser !== null);
+      if (chooser) await chooser.setFiles(exportPath);
+      await page
+        .waitForFunction(
+          () =>
+            document.getElementById("import-error")?.hidden === true &&
+            /Sonorant voice history/.test(
+              document.getElementById("import-describe")?.textContent ?? "",
+            ),
+          null,
+          { timeout: 10000 },
+        )
+        .catch(() => {});
+      check("a valid archive clears the import error", await importError.isHidden());
+      check(
+        "a valid archive is described again",
+        /Sonorant voice history/.test(await page.locator("#import-describe").textContent()),
+      );
+    }
   } finally {
     if (browser) await browser.close();
     server.kill();
