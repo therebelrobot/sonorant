@@ -13,6 +13,7 @@
     "types": []
   },
   "include": [
+    "src/import-error.ts",
     "src/pad/pad-model.ts",
     "src/pad/summary.ts",
     "src/pad/trend-view.ts",
