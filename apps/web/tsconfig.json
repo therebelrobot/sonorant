@@ -15,6 +15,7 @@
   "include": [
     "src/diagnostics.ts",
     "src/pad/pad-model.ts",
+    "src/import-errors.ts",
     "src/pad/summary.ts",
     "src/pad/trend-view.ts",
     "src/store/**/*.ts"
