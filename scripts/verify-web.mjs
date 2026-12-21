@@ -94,6 +94,59 @@ async function main() {
       "export downloads an archive",
       download !== null && /\.zip$/.test(download.suggestedFilename()),
     );
+
+    const brokenContext = await browser.newContext();
+    const brokenPage = await brokenContext.newPage();
+    await brokenPage.goto(BASE);
+    await brokenPage.evaluate(
+      () =>
+        new Promise((resolve, reject) => {
+          const request = indexedDB.open("sonorant", 999);
+          request.onupgradeneeded = () => {};
+          request.onsuccess = () => {
+            request.result.close();
+            resolve(true);
+          };
+          request.onerror = () => reject(request.error);
+        }),
+    );
+    await brokenPage.getByRole("button", { name: "Allow microphone" }).click();
+    await brokenPage
+      .getByRole("heading", { name: "Live practice" })
+      .waitFor({ timeout: 15000 })
+      .catch(() => {});
+    const historyError = brokenPage.locator("#history-error");
+    await historyError.waitFor({ state: "visible", timeout: 5000 }).catch(() => {});
+    check("unreadable local store shows the history error", await historyError.isVisible());
+    check(
+      "history error is role=alert",
+      (await historyError.getAttribute("role")) === "alert",
+    );
+    check(
+      "history error heading names the load failure",
+      (await brokenPage.locator("#history-error-heading").textContent()) ===
+        "History could not be loaded",
+    );
+    check(
+      "history error body says data is still on the device",
+      (await brokenPage.locator("#history-error-body").textContent()) ===
+        "The local store could not be read. Your data is still on this device. Try reloading.",
+    );
+    check(
+      "history error does not render the message as a list item",
+      (await brokenPage.locator("#history-list").textContent()) === "",
+    );
+    const historyReload = brokenPage.getByRole("button", { name: "Reload" });
+    check("history load error offers a Reload action", await historyReload.isVisible());
+    const reloaded = brokenPage
+      .waitForEvent("framenavigated", {
+        predicate: (frame) => frame === brokenPage.mainFrame(),
+        timeout: 5000,
+      })
+      .catch(() => null);
+    await historyReload.click();
+    check("Reload action reloads the page", (await reloaded) !== null);
+    await brokenContext.close();
   } finally {
     if (browser) await browser.close();
     server.kill();

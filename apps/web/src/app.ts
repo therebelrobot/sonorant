@@ -148,10 +148,22 @@ async function loadHistory() {
   return { rows: toHistoryViewModel(sessions, utterances), sessions, utterances, series };
 }
 
+function clearHistoryError() {
+  el("history-error").hidden = true;
+}
+
+function showHistoryError() {
+  el("history-error-heading").textContent = HISTORY_COPY.loadError.heading;
+  el("history-error-body").textContent = HISTORY_COPY.loadError.body;
+  el("history-error-reload").textContent = HISTORY_COPY.loadError.action;
+  el("history-error").hidden = false;
+}
+
 async function refreshHistory() {
   const list = el("history-list");
   try {
     const { rows } = await loadHistory();
+    clearHistoryError();
     if (rows.length === 0) {
       list.replaceChildren(listItem(HISTORY_COPY.empty));
       return;
@@ -160,9 +172,8 @@ async function refreshHistory() {
       ...rows.map((row) => listItem(`${formatDate(row.startedAt)} — ${historyRowSummary(row)}`)),
     );
   } catch {
-    list.replaceChildren(
-      listItem(`${HISTORY_COPY.loadError.heading} ${HISTORY_COPY.loadError.body}`),
-    );
+    list.replaceChildren();
+    showHistoryError();
   }
 }
 
@@ -408,6 +419,7 @@ function start() {
 el("allow").addEventListener("click", attempt);
 el("retry").addEventListener("click", attempt);
 el("reload").addEventListener("click", () => window.location.reload());
+el("history-error-reload").addEventListener("click", () => window.location.reload());
 el("record-toggle").addEventListener("click", () =>
   pipeline?.setRecording(recording !== "recording"),
 );
