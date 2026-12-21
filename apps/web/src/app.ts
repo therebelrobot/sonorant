@@ -22,6 +22,7 @@ import { TrendView } from "./pad/trend-view.ts";
 import { fromBundle, toBundle } from "./store/bundle.ts";
 import { ensureMeasureVersion, getAll, openDatabase, putRows } from "./store/indexed-db.ts";
 import { isEnabled } from "./flags.ts";
+import { archiveErrorCopy, classifyArchiveError, isNewerFormatDescription } from "./import-errors.ts";
 import { APP_VERSION } from "./version.ts";
 
 const PANELS = ["insecure", "permission", "denied", "practice", "status", "checking"];
@@ -319,13 +320,43 @@ async function exportHistory() {
   el("export-status").textContent = "Export saved to your device.";
 }
 
+function clearImportError() {
+  el("import-error").hidden = true;
+  el("import-error-heading").textContent = "";
+  el("import-error-body").textContent = "";
+}
+
+function showImportError(kind) {
+  const copy = archiveErrorCopy(kind);
+  if (!copy) return false;
+  // The chosen file is kept so Import re-reports the failure and a retry works.
+  if (kind !== "wrongPassphrase") el("import-describe").textContent = "";
+  el("import-report").textContent = "";
+  el("import-error-heading").textContent = copy.heading;
+  el("import-error-body").textContent = copy.body;
+  const action = el("import-error-action");
+  action.textContent = copy.action ?? "";
+  action.hidden = !copy.action;
+  el("import-error").hidden = false;
+  return true;
+}
+
 async function describeImportFile(event) {
   const file = event.target.files?.[0];
   if (!file) return;
+  clearImportError();
+  el("import-report").textContent = "";
   importBytes = new Uint8Array(await file.arrayBuffer());
   try {
-    el("import-describe").textContent = await pipeline.describeArchive(importBytes);
-  } catch {
+    const description = await pipeline.describeArchive(importBytes);
+    if (isNewerFormatDescription(description)) {
+      showImportError("newerFormat");
+      return;
+    }
+    el("import-describe").textContent = description;
+  } catch (error) {
+    const message = String(error?.message ?? error);
+    if (showImportError(classifyArchiveError({ bytes: importBytes, message }))) return;
     importBytes = null;
     el("import-describe").textContent = "This file is not a Sonorant history archive.";
   }
@@ -348,9 +379,12 @@ async function runImport() {
     await putRows(database, "session", merged.sessions);
     await putRows(database, "utterance", merged.utterances);
     await putRows(database, "metric_series", merged.metric_series);
+    clearImportError();
     el("import-report").textContent = report.line;
     await refreshHistory();
-  } catch {
+  } catch (error) {
+    const message = String(error?.message ?? error);
+    if (showImportError(classifyArchiveError({ bytes: importBytes, message }))) return;
     el("import-report").textContent =
       "That passphrase did not open the file, or the file is damaged. Nothing was changed.";
   }
@@ -440,6 +474,9 @@ el("import-file").addEventListener("change", (event) => {
 });
 el("import-run").addEventListener("click", () => {
   runImport().catch(() => {});
+});
+el("import-error-action").addEventListener("click", () => {
+  el("import-passphrase").focus();
 });
 window.addEventListener("pagehide", () => {
   pipeline?.stop();

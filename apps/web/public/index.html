@@ -134,6 +134,11 @@
               <input type="file" id="import-file" accept=".zip,application/zip" />
             </p>
             <p id="import-describe" role="status" aria-live="polite"></p>
+            <div id="import-error" role="alert" hidden>
+              <h5 id="import-error-heading"></h5>
+              <p id="import-error-body"></p>
+              <button id="import-error-action" type="button" hidden></button>
+            </div>
             <p>
               <label for="import-passphrase">Passphrase</label>
               <input type="password" id="import-passphrase" autocomplete="current-password" />
