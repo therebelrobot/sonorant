@@ -76,6 +76,28 @@
           <div id="compare-view" hidden>
             <h4 id="compare-heading"></h4>
             <p id="compare-labels"></p>
+            <div id="compare-traces" hidden>
+              <figure id="compare-earlier-figure" hidden>
+                <figcaption>Earlier</figcaption>
+                <canvas
+                  id="compare-earlier-trace"
+                  width="300"
+                  height="80"
+                  role="img"
+                  aria-label="Waveform of the earlier recording."
+                ></canvas>
+              </figure>
+              <figure id="compare-now-figure" hidden>
+                <figcaption>Now</figcaption>
+                <canvas
+                  id="compare-now-trace"
+                  width="300"
+                  height="80"
+                  role="img"
+                  aria-label="Waveform of the current recording."
+                ></canvas>
+              </figure>
+            </div>
             <ul id="compare-lines"></ul>
             <p id="compare-caveats" role="status" aria-live="polite"></p>
             <p id="compare-normative"></p>

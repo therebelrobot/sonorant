@@ -11,6 +11,7 @@ import {
 } from "./vendor/sonorant/dist/index.js";
 import { createRecorder } from "./store/recorder.ts";
 import { opfsWavSink } from "./store/opfs.ts";
+import { recordingFileName } from "./store/recordings.ts";
 import {
   ARCHIVE_DESCRIBE,
   ARCHIVE_ERROR,
@@ -57,7 +58,8 @@ self.addEventListener("message", async (event) => {
 
   if (data.type === RECORD_START) {
     sampleRate = data.sampleRate ?? sampleRate;
-    await recorderFor(sampleRate).start(`session-${Date.now()}.wav`);
+    const name = data.sessionId ? recordingFileName(data.sessionId) : `session-${Date.now()}.wav`;
+    await recorderFor(sampleRate).start(name);
     return;
   }
 
