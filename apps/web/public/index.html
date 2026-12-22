@@ -16,6 +16,24 @@
 
       <p id="checking">Checking your connection&hellip;</p>
 
+      <section id="migration" aria-labelledby="migration-heading" hidden>
+        <h2 id="migration-heading"></h2>
+        <p id="migration-body"></p>
+        <p>
+          <label id="migration-passphrase-label" for="migration-passphrase"></label>
+          <input
+            type="password"
+            id="migration-passphrase"
+            autocomplete="new-password"
+            aria-describedby="migration-passphrase-help"
+          />
+        </p>
+        <p id="migration-passphrase-help"></p>
+        <button id="migration-backup" type="button"></button>
+        <p id="migration-status" role="status" aria-live="polite"></p>
+        <button id="migration-continue" type="button"></button>
+      </section>
+
       <section id="insecure" role="alert" hidden>
         <h2 id="insecure-heading"></h2>
         <p id="insecure-body"></p>

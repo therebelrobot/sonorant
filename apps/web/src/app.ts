@@ -2,7 +2,7 @@
 // DOM wiring only; the logic lives in the imported modules.
 
 import { COPY, isSecure, openMicrophone } from "./capture.ts";
-import { startCapture } from "./capture-shim.ts";
+import { createArchiveClient, startCapture } from "./capture-shim.ts";
 import { FRAME_WORDS, decodeFrames } from "./vendor/sonorant/dist/index.js";
 import { PAD_TEXT, PadView } from "./pad/pad-view.ts";
 import { activeFlags, isTrustworthy } from "./pad/pad-model.ts";
@@ -21,13 +21,25 @@ import { MEASUREMENT_COPY, measurementLines, measurementRows } from "./store/mea
 import { TrendView } from "./pad/trend-view.ts";
 import { fromBundle, toBundle } from "./store/bundle.ts";
 import { exportFailure } from "./store/export.ts";
-import { ensureMeasureVersion, getAll, openDatabase, putRows } from "./store/indexed-db.ts";
+import {
+  ensureMeasureVersion,
+  getAll,
+  openDatabase,
+  putRows,
+  readStoredRows,
+} from "./store/indexed-db.ts";
+import {
+  MIGRATION_COPY,
+  acknowledgeMigration,
+  acknowledgedMigrations,
+  pendingMigrationVersions,
+} from "./store/migration.ts";
+import { SCHEMA_VERSION } from "./store/schema.ts";
 import { isEnabled } from "./flags.ts";
 import { APP_VERSION } from "./version.ts";
-import { SCHEMA_VERSION } from "./store/schema.ts";
 import { DIAGNOSTICS_COPY, audioPathFromStream, createDiagnostics } from "./diagnostics.ts";
 
-const PANELS = ["insecure", "permission", "denied", "practice", "status", "checking"];
+const PANELS = ["insecure", "permission", "denied", "practice", "status", "checking", "migration"];
 const MAX_SESSION_FRAMES = 20000;
 const SESSION_KIND = "sustained";
 
@@ -40,6 +52,8 @@ const parse = (json) => { try { return JSON.parse(json); } catch { return null; 
 let pipeline = null;
 let pad = null;
 let trendView = null;
+let migrationWorker = null;
+let migrationFromVersions = [];
 let framesSeen = 0;
 let recording = "off";
 let dbPromise = null;
@@ -414,6 +428,79 @@ function applyCopy() {
   el("diagnostics-local").textContent = DIAGNOSTICS_COPY.localOnly;
   el("diagnostics-helper").textContent = DIAGNOSTICS_COPY.copyHelper;
   el("diagnostics-copy").textContent = DIAGNOSTICS_COPY.copy;
+
+  el("migration-heading").textContent = MIGRATION_COPY.heading;
+  el("migration-body").textContent = MIGRATION_COPY.body;
+  el("migration-passphrase-label").textContent = MIGRATION_COPY.passphraseLabel;
+  el("migration-passphrase-help").textContent = MIGRATION_COPY.passphraseHelp;
+  el("migration-backup").textContent = MIGRATION_COPY.backupAction;
+  el("migration-continue").textContent = MIGRATION_COPY.continueAction;
+}
+
+/** S4.3 migration state: a schema change a previous release cannot read (TDD §7.2). */
+function showMigration(fromVersions) {
+  migrationFromVersions = fromVersions;
+  el("migration-status").textContent = "";
+  hideAll();
+  show("migration");
+}
+
+/** The stored rows as an archive bundle, read without opening or upgrading the store. */
+async function storedHistoryBundle() {
+  const { session, utterance, metric_series } = await readStoredRows(window.indexedDB, [
+    "session",
+    "utterance",
+    "metric_series",
+  ]);
+  return {
+    json: JSON.stringify(toBundle(session, utterance, metric_series)),
+    count: session.length,
+  };
+}
+
+async function exportMigrationBackup() {
+  const input = el("migration-passphrase");
+  const passphrase = input.value;
+  if (!passphrase) {
+    el("migration-status").textContent = MIGRATION_COPY.backupNeedsPassphrase;
+    input.focus();
+    return;
+  }
+  el("migration-status").textContent = "";
+  try {
+    const { json, count } = await storedHistoryBundle();
+    if (count > 0) {
+      migrationWorker ??= createArchiveClient(window);
+      const bytes = await migrationWorker.exportArchive({
+        bundleJson: json,
+        coreVersion: versions.coreVersion,
+        abiVersion: versions.abiVersion,
+        createdAt: new Date().toISOString(),
+        passphrase,
+      });
+      download(
+        new Blob([bytes], { type: "application/zip" }),
+        `sonorant-backup-${Date.now()}.zip`,
+      );
+    }
+    el("migration-status").textContent = MIGRATION_COPY.backupSaved;
+  } catch {
+    el("migration-status").textContent = MIGRATION_COPY.backupFailed;
+  }
+}
+
+async function continueMigration() {
+  for (const fromVersion of migrationFromVersions) {
+    acknowledgeMigration(fromVersion, SCHEMA_VERSION, window);
+  }
+  migrationFromVersions = [];
+  try {
+    await db();
+  } catch {
+    // Store errors are reported where history is used.
+  }
+  hideAll();
+  show("permission");
 }
 
 async function attempt() {
@@ -438,13 +525,25 @@ async function attempt() {
   }
 }
 
-function start() {
+async function start() {
   applyCopy();
   renderRecording();
   if (!isSecure(window)) {
     hideAll();
     show("insecure");
     return;
+  }
+  try {
+    const { session } = await readStoredRows(window.indexedDB, ["session"]);
+    const pending = pendingMigrationVersions(session, {
+      acknowledged: acknowledgedMigrations(window),
+    });
+    if (pending.length > 0) {
+      showMigration(pending);
+      return;
+    }
+  } catch {
+    // If the store cannot be read here, the normal flow reports it where it is used.
   }
   hideAll();
   show("permission");
@@ -512,8 +611,17 @@ el("import-file").addEventListener("change", (event) => {
 el("import-run").addEventListener("click", () => {
   runImport().catch(() => {});
 });
+el("migration-backup").addEventListener("click", () => {
+  exportMigrationBackup().catch(() => {
+    el("migration-status").textContent = MIGRATION_COPY.backupFailed;
+  });
+});
+el("migration-continue").addEventListener("click", () => {
+  continueMigration().catch(() => {});
+});
 window.addEventListener("pagehide", () => {
   pipeline?.stop();
+  migrationWorker?.stop();
   persistSession().catch(() => {});
 });
 
