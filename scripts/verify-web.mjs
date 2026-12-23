@@ -64,6 +64,18 @@ async function main() {
       .then(() => check("reaches the live practice view", true))
       .catch(() => check("reaches the live practice view", false));
 
+    check(
+      "the exercise chooser shows after permission",
+      await page.getByRole("heading", { name: "Choose an exercise" }).isVisible(),
+    );
+    check("practice body waits for an exercise choice", await page.locator("#practice-body").isHidden());
+
+    await page.getByRole("radio", { name: "Sustained tone" }).check();
+    check(
+      "choosing an exercise opens the practice body",
+      await page.locator("#practice-body").isVisible(),
+    );
+
     await page
       .waitForFunction(
         () => /\d+ frames analysed/.test(document.getElementById("frame-count")?.textContent ?? ""),
@@ -84,6 +96,10 @@ async function main() {
     check(
       "a session is stored",
       /saved/.test(await page.locator("#history-status").textContent()),
+    );
+    check(
+      "the stored session records the chosen exercise",
+      /Sustained tone/.test(await page.locator("#history-list").textContent()),
     );
 
     await page.getByLabel("Passphrase").first().fill("verify");
