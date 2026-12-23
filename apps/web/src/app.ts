@@ -3,6 +3,7 @@
 
 import { COPY, isSecure, openMicrophone } from "./capture.ts";
 import { startCapture } from "./capture-shim.ts";
+import { EXERCISE_COPY, EXERCISES, exerciseById, isExerciseId } from "./exercises.ts";
 import { FRAME_WORDS, decodeFrames } from "./vendor/sonorant/dist/index.js";
 import { PAD_TEXT, PadView } from "./pad/pad-view.ts";
 import { activeFlags, isTrustworthy } from "./pad/pad-model.ts";
@@ -29,7 +30,6 @@ import { DIAGNOSTICS_COPY, audioPathFromStream, createDiagnostics } from "./diag
 
 const PANELS = ["insecure", "permission", "denied", "practice", "status", "checking"];
 const MAX_SESSION_FRAMES = 20000;
-const SESSION_KIND = "sustained";
 
 const el = (id) => document.getElementById(id);
 const show = (id) => { const n = el(id); if (n) n.hidden = false; };
@@ -43,6 +43,9 @@ let trendView = null;
 let framesSeen = 0;
 let recording = "off";
 let dbPromise = null;
+let pendingStream = null;
+let selectedExercise = null;
+let startingCapture = false;
 const seenFlags = new Set();
 
 let sessionFrames = [];
@@ -131,7 +134,7 @@ function onRecording(state) {
 
 /** Persist the completed session if history is enabled (S5.1 + S5.3 wiring). */
 async function persistSession() {
-  if (!isEnabled("enable-local-history") || sessionFrames.length === 0) return false;
+  if (!selectedExercise || !isEnabled("enable-local-history") || sessionFrames.length === 0) return false;
   const now = Date.now();
   const records = buildSessionRecords({
     sessionId: `s-${now}`,
@@ -142,7 +145,7 @@ async function persistSession() {
     appVersion: APP_VERSION,
     coreVersion: versions.coreVersion,
     abiVersion: versions.abiVersion,
-    kind: SESSION_KIND,
+    kind: selectedExercise,
     frames: sessionFrames,
   });
 
@@ -416,19 +419,60 @@ function applyCopy() {
   el("diagnostics-copy").textContent = DIAGNOSTICS_COPY.copy;
 }
 
+function renderExercises() {
+  el("exercise-heading").textContent = EXERCISE_COPY.heading;
+  el("exercise-prompt").textContent = EXERCISE_COPY.prompt;
+  const group = el("exercise-list");
+  group.replaceChildren(
+    ...EXERCISES.map((exercise) => {
+      const label = document.createElement("label");
+      const input = document.createElement("input");
+      input.type = "radio";
+      input.name = "exercise";
+      input.value = exercise.id;
+      input.addEventListener("change", () => {
+        if (input.checked) chooseExercise(exercise.id);
+      });
+      const text = document.createElement("span");
+      text.textContent = exercise.label;
+      label.append(input, text);
+      return label;
+    }),
+  );
+}
+
+async function chooseExercise(id) {
+  if (!isExerciseId(id)) return;
+  const exercise = exerciseById(id);
+  selectedExercise = exercise.id;
+  el("exercise-current").textContent = EXERCISE_COPY.current(exercise.label);
+  el("practice-body").hidden = false;
+  if (pipeline || startingCapture) return;
+  startingCapture = true;
+  try {
+    const AudioContextCtor = window.AudioContext ?? window.webkitAudioContext;
+    // Create the audio context inside the click gesture so it starts running.
+    const context = AudioContextCtor ? new AudioContextCtor() : null;
+    pad = new PadView(el("pad"));
+    pipeline = await startCapture(pendingStream, { onFrames, onRecording, onVersions, context });
+    diagnostics.setAudioPath(audioPathFromStream(pendingStream, { sampleRate: pipeline.sampleRate }));
+    recording = "off";
+    renderRecording();
+    await refreshHistory();
+  } catch {
+    hideAll();
+    show("denied");
+  } finally {
+    startingCapture = false;
+  }
+}
+
 async function attempt() {
   hideAll();
   show("status");
-  const AudioContextCtor = window.AudioContext ?? window.webkitAudioContext;
-  // Create the audio context inside the click gesture so it starts running.
-  const context = AudioContextCtor ? new AudioContextCtor() : null;
   try {
-    const stream = await openMicrophone(window);
-    pipeline = await startCapture(stream, { onFrames, onRecording, onVersions, context });
-    diagnostics.setAudioPath(audioPathFromStream(stream, { sampleRate: pipeline.sampleRate }));
-    pad = new PadView(el("pad"));
-    recording = "off";
-    renderRecording();
+    pendingStream = await openMicrophone(window);
+    diagnostics.setAudioPath(audioPathFromStream(pendingStream));
     hideAll();
     show("practice");
     await refreshHistory();
@@ -440,6 +484,7 @@ async function attempt() {
 
 function start() {
   applyCopy();
+  renderExercises();
   renderRecording();
   if (!isSecure(window)) {
     hideAll();
