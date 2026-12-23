@@ -83,7 +83,7 @@ test("history is newest first and carries kind, duration and confidence", () => 
   assert.equal(rows[1].confidence, 0.8);
 
   const summary = historyRowSummary(rows[1]);
-  assert.match(summary, /sustained/);
+  assert.match(summary, /Sustained tone/);
   assert.match(summary, /confidence: high/);
 });
 

@@ -1,0 +1,19 @@
+/* Phase 6 S2.1: exercise chooser targets >= 44 CSS px and visible focus. */
+#exercise-list label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  cursor: pointer;
+}
+
+#exercise-list input[type="radio"] {
+  width: 24px;
+  height: 24px;
+  accent-color: currentColor;
+}
+
+#exercise-list input[type="radio"]:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: 2px;
+}
