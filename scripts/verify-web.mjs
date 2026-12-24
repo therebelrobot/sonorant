@@ -94,6 +94,58 @@ async function main() {
       "export downloads an archive",
       download !== null && /\.zip$/.test(download.suggestedFilename()),
     );
+
+    await page.getByRole("button", { name: "Turn on recording" }).click();
+    await page
+      .waitForFunction(
+        () => document.getElementById("recording-status")?.textContent?.startsWith("Recording on"),
+        null,
+        { timeout: 5000 },
+      )
+      .catch(() => {});
+
+    const readRecording = () =>
+      page.evaluate(async () => {
+        const root = await navigator.storage.getDirectory();
+        for await (const [name, handle] of root.entries()) {
+          if (handle.kind !== "file" || !name.endsWith(".wav")) continue;
+          const file = await handle.getFile();
+          if (file.size <= 44) continue;
+          const bytes = new Uint8Array(await file.arrayBuffer());
+          const view = new DataView(bytes.buffer);
+          return {
+            name,
+            size: file.size,
+            riffSize: view.getUint32(4, true),
+            dataSize: view.getUint32(40, true),
+          };
+        }
+        return null;
+      });
+
+    let recorded = null;
+    for (let i = 0; i < 40 && recorded === null; i++) {
+      recorded = await readRecording();
+      if (recorded === null) await page.waitForTimeout(100);
+    }
+    const validWav = (file) =>
+      file !== null &&
+      file.riffSize === file.size - 8 &&
+      file.dataSize === file.size - 44 &&
+      file.dataSize % 4 === 0;
+    check(
+      "recording commits a valid WAV to OPFS before close",
+      validWav(recorded),
+      JSON.stringify(recorded),
+    );
+
+    await page.reload();
+    const persisted = await readRecording();
+    check(
+      "an opt-in recording survives reloading the page",
+      validWav(persisted),
+      JSON.stringify(persisted),
+    );
   } finally {
     if (browser) await browser.close();
     server.kill();
