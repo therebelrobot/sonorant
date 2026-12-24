@@ -1,0 +1,5 @@
+/* Phase 6 S1.3: Continue is a real target (WCAG 2.5.8, >= 24 CSS px; spec asks 44). */
+#integrity-continue {
+  min-width: 44px;
+  min-height: 44px;
+}

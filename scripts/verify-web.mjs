@@ -59,6 +59,16 @@ async function main() {
 
     await page.getByRole("button", { name: "Allow microphone" }).click();
     await page
+      .getByText("Checking your audio input…")
+      .waitFor({ timeout: 2000 })
+      .then(() => check("input-integrity check state shows", true))
+      .catch(() => check("input-integrity check state shows", false));
+    await page
+      .getByText("Input looks good.")
+      .waitFor({ timeout: 2000 })
+      .then(() => check("clean audio input shows the clean state", true))
+      .catch(() => check("clean audio input shows the clean state", false));
+    await page
       .getByRole("heading", { name: "Live practice" })
       .waitFor({ timeout: 15000 })
       .then(() => check("reaches the live practice view", true))
@@ -94,6 +104,55 @@ async function main() {
       "export downloads an archive",
       download !== null && /\.zip$/.test(download.suggestedFilename()),
     );
+
+    const processedContext = await browser.newContext();
+    const processedPage = await processedContext.newPage();
+    await processedPage.goto(BASE);
+    await processedPage.evaluate(() => {
+      const original = MediaStreamTrack.prototype.getSettings;
+      MediaStreamTrack.prototype.getSettings = function () {
+        return { ...original.call(this), autoGainControl: true, channelCount: 2 };
+      };
+    });
+    await processedPage.getByRole("button", { name: "Allow microphone" }).click();
+    const warningShown = await processedPage
+      .getByRole("heading", { name: "Your device is applying audio processing" })
+      .waitFor({ timeout: 15000 })
+      .then(() => true)
+      .catch(() => false);
+    check("platform processing shows the S1.3 warning", warningShown);
+    const warningRegion = await processedPage.evaluate(() => {
+      const warning = document.getElementById("integrity-warning");
+      const button = document.getElementById("integrity-continue");
+      const box = button.getBoundingClientRect();
+      return {
+        role: warning?.getAttribute("role"),
+        body: document.getElementById("integrity-body")?.textContent,
+        buttonText: button?.textContent,
+        buttonWidth: box.width,
+        buttonHeight: box.height,
+      };
+    });
+    check(
+      "the warning is a status region with the S1.3 copy",
+      warningRegion.role === "status" &&
+        warningRegion.body ===
+          "This app cannot turn that off. Measurements that depend on level may be less accurate. You can keep going." &&
+        warningRegion.buttonText === "Continue",
+      JSON.stringify(warningRegion),
+    );
+    check(
+      "Continue is at least 44x44 CSS px",
+      warningRegion.buttonWidth >= 44 && warningRegion.buttonHeight >= 44,
+      `${warningRegion.buttonWidth}x${warningRegion.buttonHeight}`,
+    );
+    await processedPage.getByRole("button", { name: "Continue" }).click();
+    await processedPage
+      .getByRole("heading", { name: "Live practice" })
+      .waitFor({ timeout: 15000 })
+      .then(() => check("Continue advances to practice", true))
+      .catch(() => check("Continue advances to practice", false));
+    await processedContext.close();
   } finally {
     if (browser) await browser.close();
     server.kill();
