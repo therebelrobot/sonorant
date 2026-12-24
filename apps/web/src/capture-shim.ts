@@ -43,6 +43,7 @@ export async function startCapture(
   const worker = new scope.Worker(new URL(WORKER_URL, import.meta.url), { type: "module" });
 
   const pending = new Map();
+  const recordingWaiters = [];
   let nextArchiveId = 0;
   const archiveRequest = (type, payload) => {
     const id = (nextArchiveId += 1);
@@ -65,7 +66,12 @@ export async function startCapture(
       return;
     }
     if (data && data.type === FRAMES) onFrames?.(data.frames, data.count);
-    else if (data && data.type === RECORDING) onRecording?.(data.state, data.detail);
+    else if (data && data.type === RECORDING) {
+      onRecording?.(data.state, data.detail);
+      if (data.state === "off" || data.state === "error") {
+        for (const resolve of recordingWaiters.splice(0)) resolve(data.state);
+      }
+    }
     else if (data && data.type === VERSIONS) onVersions?.(data);
     else if (data && data.type === ERROR) onError?.(data.message);
   });
@@ -90,11 +96,16 @@ export async function startCapture(
     exportArchive: (payload) => archiveRequest(ARCHIVE_EXPORT, { payload }),
     importArchive: ({ bytes, existingJson, passphrase }) =>
       archiveRequest(ARCHIVE_IMPORT, { bytes, payload: { existingJson, passphrase } }),
-    setRecording(on) {
+    setRecording(on, sessionId) {
       worker.postMessage({
         type: on ? RECORD_START : RECORD_STOP,
         sampleRate: context.sampleRate,
+        sessionId,
       });
+      if (!on) {
+        return new Promise((resolve) => recordingWaiters.push(resolve));
+      }
+      return Promise.resolve("recording");
     },
     async stop() {
       node.port.onmessage = null;

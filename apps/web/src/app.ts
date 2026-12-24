@@ -8,6 +8,8 @@ import { PAD_TEXT, PadView } from "./pad/pad-view.ts";
 import { activeFlags, isTrustworthy } from "./pad/pad-model.ts";
 import { summarize } from "./pad/summary.ts";
 import { RECORDING_COPY } from "./store/recorder.ts";
+import { readOpfsFile } from "./store/opfs.ts";
+import { parseWavFloat32, recordingFileName, waveformPeaks } from "./store/recordings.ts";
 import {
   HISTORY_COPY,
   buildSessionRecords,
@@ -45,9 +47,20 @@ const seenFlags = new Set();
 
 let sessionFrames = [];
 let sessionStartedAt = null;
+let sessionId = null;
+let utteranceId = null;
 const versions = { coreVersion: "unknown", abiVersion: 0 };
 
 const db = () => (dbPromise ??= openDatabase(window.indexedDB));
+
+function ensureSessionIds() {
+  if (sessionId === null) {
+    const now = Date.now();
+    sessionId = `s-${now}`;
+    utteranceId = `u-${now}`;
+  }
+  return { sessionId, utteranceId };
+}
 
 function onFrames(frames, count) {
   framesSeen += count ?? frames.length / FRAME_WORDS;
@@ -58,7 +71,10 @@ function onFrames(frames, count) {
   const decoded = decodeFrames(frames);
   for (const frame of decoded) {
     pad.push(frame);
-    if (sessionStartedAt === null) sessionStartedAt = Date.now();
+    if (sessionStartedAt === null) {
+      sessionStartedAt = Date.now();
+      ensureSessionIds();
+    }
     if (sessionFrames.length < MAX_SESSION_FRAMES) sessionFrames.push(frame);
     for (const label of activeFlags(frame.flags)) seenFlags.add(label);
   }
@@ -110,9 +126,10 @@ function onRecording(state) {
 async function persistSession() {
   if (!isEnabled("enable-local-history") || sessionFrames.length === 0) return false;
   const now = Date.now();
+  const ids = ensureSessionIds();
   const records = buildSessionRecords({
-    sessionId: `s-${now}`,
-    utteranceId: `u-${now}`,
+    sessionId: ids.sessionId,
+    utteranceId: ids.utteranceId,
     startedAt: sessionStartedAt ?? now,
     endedAt: now,
     deviceClass: "web",
@@ -136,6 +153,8 @@ async function persistSession() {
 
   sessionFrames = [];
   sessionStartedAt = null;
+  sessionId = null;
+  utteranceId = null;
   return true;
 }
 
@@ -167,9 +186,57 @@ async function refreshHistory() {
   }
 }
 
+/** Load a session's opt-in OPFS recording, or null when none is stored/readable. */
+async function loadRecording(session) {
+  if (!session?.id) return null;
+  const bytes = await readOpfsFile(recordingFileName(session.id));
+  if (!bytes) return null;
+  return parseWavFloat32(bytes);
+}
+
+function drawWaveform(canvas, recording) {
+  const ctx = canvas.getContext("2d");
+  if (!ctx) return;
+  const { width, height } = canvas;
+  ctx.clearRect(0, 0, width, height);
+  const mid = Math.floor(height / 2);
+  ctx.strokeStyle = "#333";
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.moveTo(0, mid);
+  ctx.lineTo(width, mid);
+  ctx.stroke();
+
+  const peaks = waveformPeaks(recording.samples, Math.max(32, Math.floor(width / 2)));
+  if (peaks.length === 0) return;
+  const step = width / peaks.length;
+  ctx.strokeStyle = "#3a6ea5";
+  ctx.beginPath();
+  peaks.forEach((peak, index) => {
+    const x = index * step;
+    ctx.moveTo(x, mid - peak.max * (mid - 2));
+    ctx.lineTo(x, mid - peak.min * (mid - 2));
+  });
+  ctx.stroke();
+}
+
+function renderCompareTrace(figureId, canvasId, recording) {
+  const figure = el(figureId);
+  const canvas = el(canvasId);
+  if (!figure || !canvas) return;
+  figure.hidden = !recording;
+  if (!recording) {
+    const ctx = canvas.getContext("2d");
+    if (ctx) ctx.clearRect(0, 0, canvas.width, canvas.height);
+    return;
+  }
+  drawWaveform(canvas, recording);
+}
+
 async function compareLatest() {
   const caveat = el("compare-caveats");
   const view = el("compare-view");
+  const traces = el("compare-traces");
   try {
     const { rows, utterances } = await loadHistory();
     if (rows.length < 2) {
@@ -179,19 +246,26 @@ async function compareLatest() {
       el("compare-lines").replaceChildren();
       el("compare-normative").textContent = "";
       caveat.textContent = "There is not enough history to compare yet.";
+      renderCompareTrace("compare-earlier-figure", "compare-earlier-trace", null);
+      renderCompareTrace("compare-now-figure", "compare-now-trace", null);
+      if (traces) traces.hidden = true;
       return;
     }
     const summaries = new Map(utterances.map((u) => [u.session_id, parse(u.metrics_json)]));
-    // Audio A/B is not implemented yet, so the comparison is measurements-only.
+    const earlierRecording = await loadRecording(rows[1]);
+    const nowRecording = await loadRecording(rows[0]);
     const model = toComparisonViewModel(
-      { summary: summaries.get(rows[1].id), hasAudio: false },
-      { summary: summaries.get(rows[0].id), hasAudio: false },
+      { summary: summaries.get(rows[1].id), hasAudio: earlierRecording !== null },
+      { summary: summaries.get(rows[0].id), hasAudio: nowRecording !== null },
     );
     el("compare-heading").textContent = model.heading;
     el("compare-labels").textContent = `Comparing ${model.labels.earlier} with ${model.labels.now}.`;
     el("compare-lines").replaceChildren(...model.lines.map(listItem));
     el("compare-normative").textContent = model.normativeNote;
     caveat.textContent = model.caveats.join(" ");
+    renderCompareTrace("compare-earlier-figure", "compare-earlier-trace", earlierRecording);
+    renderCompareTrace("compare-now-figure", "compare-now-trace", nowRecording);
+    if (traces) traces.hidden = !earlierRecording && !nowRecording;
     view.hidden = false;
   } catch {
     caveat.textContent = HISTORY_COPY.loadError.body;
@@ -392,6 +466,10 @@ function applyCopy() {
 async function attempt() {
   hideAll();
   show("status");
+  sessionFrames = [];
+  sessionStartedAt = null;
+  sessionId = null;
+  utteranceId = null;
   const AudioContextCtor = window.AudioContext ?? window.webkitAudioContext;
   // Create the audio context inside the click gesture so it starts running.
   const context = AudioContextCtor ? new AudioContextCtor() : null;
@@ -425,11 +503,19 @@ function start() {
 el("allow").addEventListener("click", attempt);
 el("retry").addEventListener("click", attempt);
 el("reload").addEventListener("click", () => window.location.reload());
-el("record-toggle").addEventListener("click", () =>
-  pipeline?.setRecording(recording !== "recording"),
-);
+el("record-toggle").addEventListener("click", () => {
+  const next = recording !== "recording";
+  if (next) {
+    const ids = ensureSessionIds();
+    if (sessionStartedAt === null) sessionStartedAt = Date.now();
+    pipeline?.setRecording(true, ids.sessionId);
+  } else {
+    pipeline?.setRecording(false);
+  }
+});
 el("recording-continue").addEventListener("click", () => pipeline?.setRecording(false));
 el("finish").addEventListener("click", async () => {
+  if (recording === "recording") await pipeline?.setRecording(false);
   const saved = await persistSession().catch(() => false);
   el("history-status").textContent = saved
     ? "Session saved to this device."

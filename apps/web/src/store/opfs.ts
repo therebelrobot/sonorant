@@ -1,9 +1,24 @@
-// OPFS audio sink (TDD §7). Browser and worker only.
+// OPFS audio store (TDD §7). Browser and worker only.
 //
 // Writes a 32-bit float mono WAV: a placeholder header, the PCM, then the two size
-// fields patched on close.
+// fields patched on close. Reads a stored recording back for the A/B view.
 
 import { u32Bytes, wavHeader } from "./wav.ts";
+
+/** Read a stored OPFS file, or null when it is absent or unreadable. */
+export async function readOpfsFile(
+  fileName,
+  storage = globalThis.navigator?.storage,
+) {
+  try {
+    const root = await storage.getDirectory();
+    const handle = await root.getFileHandle(fileName);
+    const file = await handle.getFile();
+    return new Uint8Array(await file.arrayBuffer());
+  } catch {
+    return null;
+  }
+}
 
 export async function opfsWavSink(
   fileName,
