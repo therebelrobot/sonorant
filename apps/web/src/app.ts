@@ -2,6 +2,7 @@
 // DOM wiring only; the logic lives in the imported modules.
 
 import { COPY, isSecure, openMicrophone } from "./capture.ts";
+import { INTEGRITY_COPY, checkInputIntegrity, readAudioPath } from "./integrity.ts";
 import { startCapture } from "./capture-shim.ts";
 import { FRAME_WORDS, decodeFrames } from "./vendor/sonorant/dist/index.js";
 import { PAD_TEXT, PadView } from "./pad/pad-view.ts";
@@ -24,7 +25,7 @@ import { ensureMeasureVersion, getAll, openDatabase, putRows } from "./store/ind
 import { isEnabled } from "./flags.ts";
 import { APP_VERSION } from "./version.ts";
 
-const PANELS = ["insecure", "permission", "denied", "practice", "status", "checking"];
+const PANELS = ["insecure", "permission", "denied", "integrity", "practice", "status", "checking"];
 const MAX_SESSION_FRAMES = 20000;
 const SESSION_KIND = "sustained";
 
@@ -34,6 +35,8 @@ const hideAll = () => { for (const id of PANELS) { const n = el(id); if (n) n.hi
 const listItem = (text) => { const li = document.createElement("li"); li.textContent = text; return li; };
 const parse = (json) => { try { return JSON.parse(json); } catch { return null; } };
 
+let pendingCapture = null;
+let integrityTimer = null;
 let pipeline = null;
 let pad = null;
 let trendView = null;
@@ -372,15 +375,50 @@ function applyCopy() {
   el("retry").textContent = COPY.denied.action;
 }
 
-async function attempt() {
-  hideAll();
-  show("status");
-  const AudioContextCtor = window.AudioContext ?? window.webkitAudioContext;
-  // Create the audio context inside the click gesture so it starts running.
-  const context = AudioContextCtor ? new AudioContextCtor() : null;
+function showIntegrityChecking() {
+  el("integrity-warning").hidden = true;
+  const status = el("integrity-status");
+  status.hidden = false;
+  status.textContent = INTEGRITY_COPY.checking;
+  el("integrity-continue").hidden = true;
+  show("integrity");
+}
+
+function showIntegrityWarning() {
+  el("integrity-warning").hidden = false;
+  el("integrity-heading").textContent = INTEGRITY_COPY.warning.heading;
+  el("integrity-body").textContent = INTEGRITY_COPY.warning.body;
+  const status = el("integrity-status");
+  status.hidden = true;
+  status.textContent = "";
+  const cont = el("integrity-continue");
+  cont.hidden = false;
+  cont.textContent = INTEGRITY_COPY.warning.action;
+}
+
+function showIntegrityClean() {
+  el("integrity-warning").hidden = true;
+  const status = el("integrity-status");
+  status.hidden = false;
+  status.textContent = INTEGRITY_COPY.clean;
+  el("integrity-continue").hidden = true;
+}
+
+async function beginPractice() {
+  if (integrityTimer !== null) {
+    clearTimeout(integrityTimer);
+    integrityTimer = null;
+  }
+  const pending = pendingCapture;
+  pendingCapture = null;
+  if (!pending) return;
   try {
-    const stream = await openMicrophone(window);
-    pipeline = await startCapture(stream, { onFrames, onRecording, onVersions, context });
+    pipeline = await startCapture(pending.stream, {
+      onFrames,
+      onRecording,
+      onVersions,
+      context: pending.context,
+    });
     pad = new PadView(el("pad"));
     recording = "off";
     renderRecording();
@@ -388,6 +426,40 @@ async function attempt() {
     show("practice");
     await refreshHistory();
   } catch {
+    hideAll();
+    show("denied");
+  }
+}
+
+async function attempt() {
+  hideAll();
+  show("status");
+  if (integrityTimer !== null) {
+    clearTimeout(integrityTimer);
+    integrityTimer = null;
+  }
+  pendingCapture = null;
+  const AudioContextCtor = window.AudioContext ?? window.webkitAudioContext;
+  // Create the audio context inside the click gesture so it starts running.
+  const context = AudioContextCtor ? new AudioContextCtor() : null;
+  try {
+    const stream = await openMicrophone(window);
+    pendingCapture = { stream, context };
+    hideAll();
+    showIntegrityChecking();
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    const { clean } = checkInputIntegrity(readAudioPath(stream));
+    if (clean) {
+      showIntegrityClean();
+      integrityTimer = setTimeout(() => {
+        integrityTimer = null;
+        beginPractice();
+      }, 1000);
+    } else {
+      showIntegrityWarning();
+    }
+  } catch {
+    pendingCapture = null;
     hideAll();
     show("denied");
   }
@@ -407,6 +479,9 @@ function start() {
 
 el("allow").addEventListener("click", attempt);
 el("retry").addEventListener("click", attempt);
+el("integrity-continue").addEventListener("click", () => {
+  beginPractice();
+});
 el("reload").addEventListener("click", () => window.location.reload());
 el("record-toggle").addEventListener("click", () =>
   pipeline?.setRecording(recording !== "recording"),

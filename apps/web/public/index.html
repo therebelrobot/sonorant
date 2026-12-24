@@ -8,6 +8,7 @@
       content="default-src 'self'; connect-src 'none'"
     />
     <title>Sonorant</title>
+    <link rel="stylesheet" href="./integrity.css" />
   </head>
   <body>
     <main>
@@ -33,6 +34,15 @@
         <h2 id="denied-heading"></h2>
         <p id="denied-body"></p>
         <button id="retry" type="button"></button>
+      </section>
+
+      <section id="integrity" hidden aria-labelledby="integrity-heading">
+        <div id="integrity-warning" role="status" hidden>
+          <h2 id="integrity-heading"></h2>
+          <p id="integrity-body"></p>
+        </div>
+        <p id="integrity-status" role="status" aria-live="polite"></p>
+        <button id="integrity-continue" type="button" hidden></button>
       </section>
 
       <section id="practice" hidden>
