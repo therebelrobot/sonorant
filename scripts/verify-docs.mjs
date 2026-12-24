@@ -10,10 +10,12 @@ import { fileURLToPath } from "node:url";
 
 import { chromium } from "playwright";
 
+import { docsPreviewArgs, docsPreviewUrl } from "./docs-preview.mjs";
+
 const repoRoot = fileURLToPath(new URL("..", import.meta.url));
 const PORT = Number(process.env.SONORANT_DOCS_PORT ?? 4180);
 const BASE_PATH = process.env.DOCS_BASE ?? "/sonorant/";
-const BASE = `http://localhost:${PORT}${BASE_PATH}`;
+const BASE = docsPreviewUrl(PORT, BASE_PATH);
 
 const failures = [];
 function check(label, ok, detail = "") {
@@ -34,12 +36,47 @@ async function waitForServer() {
   throw new Error("docs preview server did not start");
 }
 
+async function stopPreview(server) {
+  if (!server?.pid) return;
+  if (process.platform === "win32") {
+    try {
+      server.kill("SIGTERM");
+    } catch {
+      // already gone
+    }
+    return;
+  }
+  const alive = () => {
+    try {
+      process.kill(-server.pid, 0);
+      return true;
+    } catch {
+      return false;
+    }
+  };
+  try {
+    process.kill(-server.pid, "SIGTERM");
+  } catch {
+    return;
+  }
+  for (let i = 0; i < 40 && alive(); i++) {
+    await new Promise((resolve) => setTimeout(resolve, 50));
+  }
+  if (alive()) {
+    try {
+      process.kill(-server.pid, "SIGKILL");
+    } catch {
+      // already gone
+    }
+  }
+}
+
 async function main() {
-  const server = spawn(
-    "npm",
-    ["run", "preview", "-w", "@sonorant/docs", "--", "--port", String(PORT), "--strictPort"],
-    { cwd: repoRoot, stdio: "ignore" },
-  );
+  const server = spawn("npm", docsPreviewArgs(PORT), {
+    cwd: repoRoot,
+    stdio: "ignore",
+    detached: process.platform !== "win32",
+  });
 
   const consoleErrors = [];
   let browser;
@@ -110,7 +147,7 @@ async function main() {
     check("the docs smoke run completed", false, String(error));
   } finally {
     if (browser) await browser.close();
-    server.kill();
+    await stopPreview(server);
   }
 
   if (failures.length > 0) {
