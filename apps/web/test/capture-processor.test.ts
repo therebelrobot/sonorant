@@ -63,6 +63,21 @@ test("empty input produces nothing", () => {
   assert.equal(posted.length, 0);
 });
 
+test("the processor counts captured samples and dropped-frame gaps", () => {
+  const posted = [];
+  const core = new CaptureProcessorCore({
+    chunkSize: 4,
+    post: (message) => posted.push(message),
+  });
+
+  core.process([[Float32Array.from([1, 2, 3, 4])]], 0);
+  core.process([[Float32Array.from([5, 6, 7, 8])]], 10);
+
+  assert.deepEqual(core.captureStats(), { capturedSamples: 8, droppedSamples: 6 });
+  assert.deepEqual(posted[0].capture, { capturedSamples: 4, droppedSamples: 0 });
+  assert.deepEqual(posted[1].capture, { capturedSamples: 8, droppedSamples: 6 });
+});
+
 test("default chunk size is one analysis frame", () => {
   assert.equal(DEFAULT_CHUNK_SAMPLES, 2048);
 });
