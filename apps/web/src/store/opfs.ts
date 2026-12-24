@@ -1,9 +1,22 @@
 // OPFS audio sink (TDD §7). Browser and worker only.
 //
-// Writes a 32-bit float mono WAV: a placeholder header, the PCM, then the two size
-// fields patched on close.
+// Writes a 32-bit float mono WAV. Each chunk goes through an OPFS sync access
+// handle and is flushed with the RIFF/data sizes kept current, so reloading or
+// closing the page mid-recording keeps the audio already captured instead of
+// leaving an uncommitted writable stream and a 0-byte file.
 
-import { u32Bytes, wavHeader } from "./wav.ts";
+import { WAV_HEADER_BYTES, wavHeader } from "./wav.ts";
+
+// OPFS sync access handles are worker-only and not in the TypeScript DOM lib yet.
+interface SyncAccessHandle {
+  write(data: ArrayBufferView, options?: { at?: number }): number;
+  flush(): void;
+  close(): void;
+}
+
+interface SyncAccessFileHandle extends FileSystemFileHandle {
+  createSyncAccessHandle(): Promise<SyncAccessHandle>;
+}
 
 export async function opfsWavSink(
   fileName,
@@ -11,25 +24,32 @@ export async function opfsWavSink(
   storage = globalThis.navigator?.storage,
 ) {
   const root = await storage.getDirectory();
-  const handle = await root.getFileHandle(fileName, { create: true });
-  const writable = await handle.createWritable();
+  const handle = (await root.getFileHandle(fileName, { create: true })) as SyncAccessFileHandle;
+  const access = await handle.createSyncAccessHandle();
 
   let dataBytes = 0;
-  await writable.write(wavHeader(sampleRate, 0));
+  let closed = false;
+
+  const writeHeader = () => access.write(wavHeader(sampleRate, dataBytes), { at: 0 });
+  writeHeader();
 
   return {
     async write(samples) {
+      if (closed) return;
       const bytes = new Uint8Array(samples.buffer, samples.byteOffset, samples.byteLength);
-      await writable.write(bytes);
+      access.write(bytes, { at: WAV_HEADER_BYTES + dataBytes });
       dataBytes += bytes.byteLength;
+      // Write the data before the header so an interruption never leaves sizes
+      // that claim bytes not yet on disk.
+      writeHeader();
+      access.flush();
     },
     async close() {
-      // Patch the RIFF and data sizes now that the length is known.
-      await writable.seek(4);
-      await writable.write(u32Bytes(36 + dataBytes));
-      await writable.seek(40);
-      await writable.write(u32Bytes(dataBytes));
-      await writable.close();
+      if (closed) return;
+      writeHeader();
+      access.flush();
+      access.close();
+      closed = true;
     },
   };
 }
