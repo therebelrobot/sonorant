@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'self'; connect-src 'none'"
+    />
+    <title>Sonorant · Monitor</title>
+    <link rel="stylesheet" href="./monitor.css" />
+  </head>
+  <body>
+    <main class="monitor">
+      <div class="monitor-bar" id="monitor-bar">
+        <button id="monitor-targets-open" type="button">Targets</button>
+        <button id="monitor-end" type="button" hidden>End session</button>
+      </div>
+
+      <section id="monitor-targets" class="targets" aria-labelledby="monitor-targets-heading">
+        <h1 id="monitor-targets-heading">Set your targets</h1>
+        <p>
+          Choose the pitch and resonance you want to hold during a call. Targets
+          stay on this device and are never recorded.
+        </p>
+        <p class="field">
+          <label for="target-pitch-min">Target pitch low (Hz)</label>
+          <input id="target-pitch-min" type="number" inputmode="numeric" min="60" max="1200" />
+          <label for="target-pitch-max">Target pitch high (Hz)</label>
+          <input id="target-pitch-max" type="number" inputmode="numeric" min="60" max="1200" />
+        </p>
+        <p class="field">
+          <label for="target-resonance-min">Target resonance low (semitones)</label>
+          <input id="target-resonance-min" type="number" inputmode="decimal" min="-6" max="6" step="0.5" />
+          <label for="target-resonance-max">Target resonance high (semitones)</label>
+          <input id="target-resonance-max" type="number" inputmode="decimal" min="-6" max="6" step="0.5" />
+        </p>
+        <p>
+          <label>
+            <input id="target-flash" type="checkbox" />
+            Flash when a reading falls below target
+          </label>
+        </p>
+        <p id="monitor-permission" role="status" aria-live="polite"></p>
+        <button id="monitor-start" class="primary" type="button">Start monitoring</button>
+      </section>
+
+      <section id="monitor-live" aria-label="Live monitor" hidden>
+        <div id="monitor-current">
+          <div class="reading" id="reading-pitch">
+            <span class="label">Pitch</span>
+            <span class="value" id="current-pitch">&mdash;</span>
+            <span class="detail" id="pitch-detail">not detected</span>
+          </div>
+          <div class="reading" id="reading-resonance">
+            <span class="label">Resonance</span>
+            <span class="value" id="current-resonance">&mdash;</span>
+            <span class="detail" id="resonance-detail">not measured</span>
+          </div>
+        </div>
+        <p id="monitor-below" class="below-note" role="status" aria-live="polite"></p>
+        <p id="monitor-confidence" role="status" aria-live="polite"></p>
+        <canvas
+          id="monitor-canvas"
+          width="640"
+          height="360"
+          role="img"
+          aria-label="Live pitch by resonance graph. The current values are written above."
+        ></canvas>
+        <p id="monitor-trace-caption" class="minor">Smoothed display. The current values are written above.</p>
+        <p id="monitor-stale" role="status" aria-live="polite"></p>
+        <p id="monitor-wake" role="status" aria-live="polite"></p>
+        <p id="monitor-frames" class="minor" role="status" aria-live="off"></p>
+      </section>
+
+      <section id="monitor-results" aria-labelledby="monitor-results-heading" hidden>
+        <h2 id="monitor-results-heading">Session statistics</h2>
+        <ul id="monitor-stats-lines"></ul>
+        <button id="monitor-restart" class="primary" type="button">Start another session</button>
+      </section>
+    </main>
+    <script type="module" src="./monitor.js"></script>
+  </body>
+</html>

@@ -1,0 +1,177 @@
+/* Full-screen glanceable monitor. No branding or decorative chrome while active. */
+:root {
+  color-scheme: dark;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+[hidden] {
+  display: none !important;
+}
+
+body {
+  margin: 0;
+  background: #0a0a0a;
+  color: #f2f2f2;
+  font: 16px/1.4 system-ui, sans-serif;
+}
+
+.monitor {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-height: 100vh;
+  padding: 12px;
+}
+
+.monitor-bar {
+  display: flex;
+  gap: 12px;
+  justify-content: flex-end;
+}
+
+button {
+  min-height: 44px;
+  min-width: 44px;
+  padding: 8px 18px;
+  color: #f2f2f2;
+  background: #1d1d1d;
+  border: 2px solid #555;
+  border-radius: 10px;
+  font: inherit;
+  cursor: pointer;
+}
+
+button.primary {
+  border-color: #8ab4f8;
+  font-size: 1.1rem;
+}
+
+button:focus-visible {
+  outline: 3px solid #8ab4f8;
+  outline-offset: 3px;
+}
+
+h1,
+h2 {
+  margin: 0 0 8px;
+}
+
+.targets,
+#monitor-results {
+  max-width: 44rem;
+}
+
+.targets p {
+  margin: 12px 0;
+}
+
+.field {
+  display: grid;
+  gap: 6px;
+}
+
+.field input {
+  min-height: 44px;
+  width: 12rem;
+  padding: 6px 10px;
+  color: #f2f2f2;
+  background: #161616;
+  border: 2px solid #555;
+  border-radius: 8px;
+  font: inherit;
+}
+
+#monitor-current {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.reading {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  padding: 10px;
+  background: #161616;
+  border: 3px solid #444;
+  border-radius: 14px;
+}
+
+.reading .label {
+  font-size: 0.95rem;
+  color: #c9c9c9;
+}
+
+.reading .value {
+  font-size: clamp(2.75rem, 13vw, 5.5rem);
+  font-weight: 700;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+}
+
+.reading .detail {
+  font-size: 0.9rem;
+  color: #c9c9c9;
+  text-align: center;
+}
+
+.below-note {
+  min-height: 1.6em;
+  margin: 0;
+  font-size: 1.2rem;
+  font-weight: 600;
+}
+
+#monitor-confidence {
+  min-height: 1.4em;
+  margin: 0;
+}
+
+#monitor-canvas {
+  display: block;
+  width: 100%;
+  height: auto;
+  background: #111;
+  border: 2px solid #444;
+  border-radius: 10px;
+}
+
+#monitor-wake {
+  min-height: 1.2em;
+  margin: 0;
+  font-size: 0.9rem;
+  color: #c9c9c9;
+}
+
+.minor {
+  margin: 0;
+  font-size: 0.8rem;
+  color: #a9a9a9;
+}
+
+/* WCAG 2.3.1: a 1.5 s cycle is well under three flashes per second. The
+   below-target state is always written in text, so the flash is never the
+   only way to learn it. */
+@keyframes target-flash {
+  0%,
+  100% {
+    border-color: #444;
+  }
+  50% {
+    border-color: #ffcf33;
+  }
+}
+
+body.flashing .reading.below {
+  animation: target-flash 1.5s linear infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  body.flashing .reading.below {
+    animation: none;
+  }
+}
