@@ -19,6 +19,7 @@
     "src/pad/trend-view.ts",
     "src/monitor/stats.ts",
     "src/monitor/targets.ts",
+    "src/monitor/trace.ts",
     "src/store/**/*.ts"
   ]
 }

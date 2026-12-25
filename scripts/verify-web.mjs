@@ -172,6 +172,14 @@ async function main() {
       )
       .then(() => check("monitor receives frames from the core", true))
       .catch(() => check("monitor receives frames from the core", false));
+    check(
+      "monitor trace caption states the smoothing mode",
+      /Smoothed, 120 ms/.test(await page.locator("#monitor-trace-caption").textContent()),
+    );
+    check(
+      "monitor canvas accessible name states the smoothing mode",
+      /Smoothed, 120 ms/.test((await page.locator("#monitor-canvas").getAttribute("aria-label")) ?? ""),
+    );
 
     await page.getByRole("button", { name: "End session" }).click();
     await page

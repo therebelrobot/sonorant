@@ -5,8 +5,13 @@
 import { COPY, isSecure, openMicrophone } from "./capture.ts";
 import { startCapture } from "./capture-shim.ts";
 import { FRAME_WORDS, decodeFrames } from "./vendor/sonorant/dist/index.js";
-import { PadView } from "./pad/pad-view.ts";
-import { confidenceBand, isTrustworthy, prefersReducedMotion } from "./pad/pad-model.ts";
+import {
+  confidenceBand,
+  isTrustworthy,
+  mapPitch,
+  mapResonance,
+  prefersReducedMotion,
+} from "./pad/pad-model.ts";
 import { isEnabled } from "./flags.ts";
 import {
   DEFAULT_TARGETS,
@@ -15,16 +20,22 @@ import {
   normalizeTargets,
 } from "./monitor/targets.ts";
 import { STATS_COPY, sessionStats, statLine } from "./monitor/stats.ts";
+import { buildMonitorTrace } from "./monitor/trace.ts";
 
 const el = (id) => document.getElementById(id);
 const MAX_SESSION_FRAMES = 20000;
+const MAX_TRACE_FRAMES = 240;
 const FLASH_CLASS = "flashing";
+const MARGIN = { left: 44, right: 12, top: 12, bottom: 28 };
+const PITCH_TICKS = [100, 200, 400, 800];
+const RESONANCE_TICKS = [-6, -3, 0, 3, 6];
+const TRACE_COLOR = "#3a6ea5";
 
 let pipeline = null;
-let pad = null;
 let targets = normalizeTargets();
 let flashEnabled = false;
 let sessionFrames = [];
+let traceFrames = [];
 let framesSeen = 0;
 let monitoring = false;
 let wakeLock = null;
@@ -128,19 +139,179 @@ function renderTargets(reading) {
   document.body.classList.toggle(FLASH_CLASS, shouldFlash);
 }
 
+function drawTrace(trace, trustworthy) {
+  const canvas = el("monitor-canvas");
+  if (!canvas) return;
+  const ctx = canvas.getContext("2d");
+  const { width, height } = canvas;
+  ctx.clearRect(0, 0, width, height);
+  const plot = {
+    x: MARGIN.left,
+    y: MARGIN.top,
+    w: width - MARGIN.left - MARGIN.right,
+    h: height - MARGIN.top - MARGIN.bottom,
+  };
+  ctx.save();
+  ctx.font = "11px system-ui, sans-serif";
+  ctx.fillStyle = "#ccc";
+  ctx.strokeStyle = "#777";
+  ctx.lineWidth = 1;
+  for (const hz of PITCH_TICKS) {
+    const x = plot.x + mapPitch(hz) * plot.w;
+    ctx.setLineDash([2, 3]);
+    ctx.beginPath();
+    ctx.moveTo(x, plot.y);
+    ctx.lineTo(x, plot.y + plot.h);
+    ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.fillText(String(hz), x - 9, plot.y + plot.h + 15);
+  }
+  for (const st of RESONANCE_TICKS) {
+    const y = plot.y + plot.h - mapResonance(st) * plot.h;
+    ctx.beginPath();
+    ctx.moveTo(plot.x, y);
+    ctx.lineTo(plot.x + plot.w, y);
+    ctx.stroke();
+    ctx.fillText(String(st), 8, y + 4);
+  }
+  ctx.strokeStyle = "#777";
+  ctx.strokeRect(plot.x, plot.y, plot.w, plot.h);
+
+  if (!trustworthy) {
+    // Low-confidence overlay: hatch plus text, never colour alone.
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(plot.x, plot.y, plot.w, plot.h);
+    ctx.clip();
+    ctx.strokeStyle = "rgba(255,207,51,0.22)";
+    ctx.lineWidth = 1;
+    for (let d = -plot.h; d < plot.w; d += 10) {
+      ctx.beginPath();
+      ctx.moveTo(plot.x + d, plot.y);
+      ctx.lineTo(plot.x + d + plot.h, plot.y + plot.h);
+      ctx.stroke();
+    }
+    ctx.restore();
+    ctx.fillStyle = "#ffcf33";
+    ctx.fillText("Confidence: low", plot.x + 6, plot.y + 16);
+  }
+  ctx.restore();
+
+  const px = (point) => plot.x + point.x * plot.w;
+  const py = (point) => plot.y + plot.h - point.y * plot.h;
+
+  for (const run of trace.runs) {
+    if (run.points.length < 2) continue;
+    if (!run.stale) {
+      ctx.save();
+      ctx.globalAlpha = 1;
+      ctx.strokeStyle = TRACE_COLOR;
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      run.points.forEach((point, index) => {
+        if (index === 0) ctx.moveTo(px(point), py(point));
+        else ctx.lineTo(px(point), py(point));
+      });
+      ctx.stroke();
+      ctx.restore();
+      continue;
+    }
+    // Stale runs are dashed and drawn in alpha steps so a held value fades
+    // after holdMs; with reduced motion the alpha is one static value.
+    let start = 0;
+    while (start < run.points.length - 1) {
+      const bucket = Math.round(run.points[start].alpha * 10) / 10;
+      let end = start + 1;
+      while (
+        end < run.points.length &&
+        Math.round(run.points[end].alpha * 10) / 10 === bucket
+      ) {
+        end++;
+      }
+      const slice = run.points.slice(start, Math.min(end + 1, run.points.length));
+      if (bucket > 0 && slice.length > 1) {
+        ctx.save();
+        ctx.globalAlpha = bucket;
+        ctx.strokeStyle = TRACE_COLOR;
+        ctx.lineWidth = 1.5;
+        ctx.setLineDash([6, 4]);
+        ctx.beginPath();
+        slice.forEach((point, index) => {
+          if (index === 0) ctx.moveTo(px(point), py(point));
+          else ctx.lineTo(px(point), py(point));
+        });
+        ctx.stroke();
+        ctx.restore();
+      }
+      start = end;
+    }
+  }
+
+  for (const point of trace.points) {
+    if (!point) continue;
+    ctx.save();
+    ctx.globalAlpha = point.stale ? point.alpha : 1;
+    ctx.strokeStyle = TRACE_COLOR;
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.arc(px(point), py(point), point.stale ? 2.5 : 2, 0, Math.PI * 2);
+    if (point.stale) ctx.stroke();
+    else {
+      ctx.fillStyle = TRACE_COLOR;
+      ctx.fill();
+    }
+    ctx.restore();
+  }
+
+  const last = [...trace.points].reverse().find((point) => point);
+  if (last) {
+    ctx.save();
+    ctx.globalAlpha = last.stale ? Math.max(last.alpha, 0.5) : 1;
+    ctx.strokeStyle = last.stale ? "#ffcf33" : "#1b1b1b";
+    ctx.lineWidth = 2;
+    ctx.strokeRect(px(last) - 4, py(last) - 4, 8, 8);
+    ctx.beginPath();
+    ctx.arc(px(last), py(last), 5, 0, Math.PI * 2);
+    ctx.stroke();
+    if (last.stale) {
+      ctx.fillStyle = "#ffcf33";
+      ctx.font = "12px system-ui, sans-serif";
+      ctx.fillText("Stale — no new data", px(last) + 8, py(last) - 8);
+    }
+    ctx.restore();
+  }
+}
+
+function renderTrace(current) {
+  const trace = buildMonitorTrace(traceFrames, { reducedMotion: prefersReducedMotion() });
+  const canvas = el("monitor-canvas");
+  if (canvas) canvas.setAttribute("aria-label", trace.textAlternative);
+  const caption = el("monitor-trace-caption");
+  if (caption) caption.textContent = trace.textAlternative;
+  const staleNote = el("monitor-stale");
+  if (staleNote) {
+    staleNote.textContent = trace.currentStale
+      ? "Current position is held across a gap; no clear voice is being detected."
+      : "";
+  }
+  drawTrace(trace, current ? isTrustworthy(current) : true);
+}
+
 function onFrames(frames, count) {
-  if (!monitoring || !pad) return;
+  if (!monitoring) return;
   const total = count ?? frames.length / FRAME_WORDS;
   framesSeen += total;
   const counter = el("monitor-frames");
   if (counter) counter.textContent = `${framesSeen} frames analysed`;
   const decoded = decodeFrames(frames);
   for (const frame of decoded) {
-    pad.push(frame);
+    traceFrames.push(frame);
+    if (traceFrames.length > MAX_TRACE_FRAMES) traceFrames.shift();
     if (sessionFrames.length < MAX_SESSION_FRAMES) sessionFrames.push(frame);
   }
   const current = decoded[decoded.length - 1];
   if (current) renderTargets(renderReading(current));
+  renderTrace(current);
 }
 
 function readTargetsFromForm() {
@@ -180,8 +351,8 @@ async function startSession() {
   try {
     const stream = await openMicrophone(window);
     pipeline = await startCapture(stream, { onFrames, context });
-    pad = new PadView(el("monitor-canvas"));
     sessionFrames = [];
+    traceFrames = [];
     framesSeen = 0;
     monitoring = true;
     showPanel("monitor-live");
@@ -217,7 +388,6 @@ async function endSession() {
   document.body.classList.remove(FLASH_CLASS);
   pipeline?.stop();
   pipeline = null;
-  pad = null;
   releaseWakeLock();
   await exitFullscreen();
   renderResults();
@@ -249,6 +419,7 @@ el("monitor-end").addEventListener("click", () => {
 });
 el("monitor-restart").addEventListener("click", () => {
   sessionFrames = [];
+  traceFrames = [];
   framesSeen = 0;
   el("monitor-frames").textContent = "";
   fillTargetsForm();
