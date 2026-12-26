@@ -111,3 +111,41 @@ export async function startCapture(
     },
   };
 }
+
+/**
+ * A worker wired only for archive operations, with no microphone or audio graph.
+ * Used for the migration backup prompt before the live pipeline exists.
+ */
+export function createArchiveClient(scope = globalThis) {
+  const worker = new scope.Worker(new URL(WORKER_URL, import.meta.url), { type: "module" });
+
+  const pending = new Map();
+  let nextArchiveId = 0;
+  const archiveRequest = (type, payload) => {
+    const id = (nextArchiveId += 1);
+    return new Promise((resolve, reject) => {
+      pending.set(id, { resolve, reject });
+      worker.postMessage({ type, id, ...payload });
+    });
+  };
+
+  worker.addEventListener("message", (event) => {
+    const data = event.data;
+    if (!data || (data.type !== ARCHIVE_RESULT && data.type !== ARCHIVE_ERROR)) return;
+    const entry = pending.get(data.id);
+    if (!entry) return;
+    pending.delete(data.id);
+    if (data.type === ARCHIVE_RESULT) entry.resolve(data.value);
+    else entry.reject(new Error(data.message));
+  });
+
+  return {
+    describeArchive: (bytes) => archiveRequest(ARCHIVE_DESCRIBE, { bytes }),
+    exportArchive: (payload) => archiveRequest(ARCHIVE_EXPORT, { payload }),
+    importArchive: ({ bytes, existingJson, passphrase }) =>
+      archiveRequest(ARCHIVE_IMPORT, { bytes, payload: { existingJson, passphrase } }),
+    stop() {
+      worker.terminate();
+    },
+  };
+}
