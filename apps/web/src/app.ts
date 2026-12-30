@@ -27,6 +27,7 @@ import { exportFailure } from "./store/export.ts";
 import { SessionVoiceState, noVoiceStatus, sessionVoiceState } from "./store/session.ts";
 import { ensureMeasureVersion, getAll, openDatabase, putRows } from "./store/indexed-db.ts";
 import { isEnabled } from "./flags.ts";
+import { archiveErrorCopy, classifyArchiveError, isNewerFormatDescription } from "./import-errors.ts";
 import { classifyImportFailure, importErrorCopy } from "./import-error.ts";
 import { APP_VERSION } from "./version.ts";
 import { SCHEMA_VERSION } from "./store/schema.ts";
@@ -403,6 +404,7 @@ async function showTrend() {
 /** Export the stored history as an archive (S6 wiring). */
 let pendingPlainExport = false;
 let importBytes = null;
+let importErrorKind = null;
 
 function download(blob, name) {
   const url = URL.createObjectURL(blob);
@@ -466,23 +468,32 @@ function runExport() {
 }
 
 function clearImportError() {
-  const panel = el("import-error");
-  if (panel) panel.hidden = true;
+  importErrorKind = null;
+  el("import-error").hidden = true;
   el("import-error-heading").textContent = "";
   el("import-error-body").textContent = "";
-  el("import-error-action").textContent = "";
+  const action = el("import-error-action");
+  action.textContent = "";
+  action.hidden = true;
 }
 
 function showImportError(kind) {
-  const copy = importErrorCopy(kind);
+  const copy = archiveErrorCopy(kind) ?? importErrorCopy(kind);
   if (!copy) return false;
-  importBytes = null;
-  el("import-describe").textContent = "";
+  importErrorKind = kind;
+  if (kind === "wrongType") {
+    importBytes = null;
+    el("import-file").value = "";
+  }
+  // The chosen file is kept for newer/truncated/passphrase states so Import
+  // re-reports the failure and a retry works.
+  if (kind !== "wrongPassphrase") el("import-describe").textContent = "";
   el("import-report").textContent = "";
-  el("import-file").value = "";
   el("import-error-heading").textContent = copy.heading;
   el("import-error-body").textContent = copy.body;
-  el("import-error-action").textContent = copy.action;
+  const action = el("import-error-action");
+  action.textContent = copy.action ?? "";
+  action.hidden = !copy.action;
   el("import-error").hidden = false;
   return true;
 }
@@ -498,20 +509,23 @@ async function describeImportFile(event) {
     showImportError("wrongType");
     return;
   }
+  importBytes = bytes;
   try {
     const description = await pipeline.describeArchive(bytes);
+    if (isNewerFormatDescription(description)) {
+      showImportError("newerFormat");
+      return;
+    }
     if (classifyImportFailure({ bytes, description })) {
       showImportError("wrongType");
       return;
     }
-    importBytes = bytes;
     el("import-describe").textContent = description;
   } catch (error) {
     const message = String(error?.message ?? error);
-    if (classifyImportFailure({ bytes, message })) {
-      showImportError("wrongType");
-      return;
-    }
+    const kind =
+      classifyImportFailure({ bytes, message }) ?? classifyArchiveError({ bytes, message });
+    if (kind && showImportError(kind)) return;
     importBytes = null;
     el("import-describe").textContent = "This file is not a Sonorant history archive.";
   }
@@ -534,14 +548,15 @@ async function runImport() {
     await putRows(database, "session", merged.sessions);
     await putRows(database, "utterance", merged.utterances);
     await putRows(database, "metric_series", merged.metric_series);
+    clearImportError();
     el("import-report").textContent = report.line;
     await refreshHistory();
   } catch (error) {
     const message = String(error?.message ?? error);
-    if (classifyImportFailure({ bytes: importBytes, message })) {
-      showImportError("wrongType");
-      return;
-    }
+    const kind =
+      classifyImportFailure({ bytes: importBytes, message }) ??
+      classifyArchiveError({ bytes: importBytes, message });
+    if (kind && showImportError(kind)) return;
     el("import-report").textContent =
       "That passphrase did not open the file, or the file is damaged. Nothing was changed.";
   }
@@ -696,10 +711,14 @@ el("import-run").addEventListener("click", () => {
   runImport().catch(() => {});
 });
 el("import-error-action").addEventListener("click", () => {
-  const input = el("import-file");
-  input.value = "";
-  input.focus();
-  input.click();
+  if (importErrorKind === "wrongType") {
+    const input = el("import-file");
+    input.value = "";
+    input.focus();
+    input.click();
+  } else if (importErrorKind === "wrongPassphrase") {
+    el("import-passphrase").focus();
+  }
 });
 window.addEventListener("pagehide", () => {
   pipeline?.stop();

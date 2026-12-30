@@ -16,6 +16,7 @@
     "src/diagnostics.ts",
     "src/import-error.ts",
     "src/pad/pad-model.ts",
+    "src/import-errors.ts",
     "src/pad/summary.ts",
     "src/pad/trend-view.ts",
     "src/startup-error.ts",
