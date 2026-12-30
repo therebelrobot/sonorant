@@ -441,6 +441,7 @@ async function attempt() {
 function start() {
   applyCopy();
   renderRecording();
+  if (isEnabled("enable-fullscreen-monitor")) show("monitor-link");
   if (!isSecure(window)) {
     hideAll();
     show("insecure");
