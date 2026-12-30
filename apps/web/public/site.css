@@ -3,3 +3,10 @@
   min-width: 44px;
   min-height: 44px;
 }
+
+/* Phase 6 S4.3: migration prompt actions are real targets (>= 44 CSS px). */
+#migration-backup,
+#migration-continue {
+  min-width: 44px;
+  min-height: 44px;
+}

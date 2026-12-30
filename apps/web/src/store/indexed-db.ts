@@ -43,6 +43,44 @@ export function openDatabase(indexedDB, name = DB_NAME, version = DB_VERSION) {
   });
 }
 
+/**
+ * Open an existing database at whatever version it is already on, never
+ * creating or upgrading it. Resolves null when the database does not exist.
+ */
+export function openExisting(indexedDB, name = DB_NAME): Promise<IDBDatabase | null> {
+  return new Promise((resolve, reject) => {
+    const request = indexedDB.open(name);
+    request.onupgradeneeded = () => {
+      request.transaction.abort();
+    };
+    request.onsuccess = () => resolve(request.result);
+    request.onerror = () => {
+      if (request.error?.name === "AbortError") resolve(null);
+      else reject(request.error);
+    };
+  });
+}
+
+/**
+ * Read rows from existing stores without creating or upgrading the database.
+ * A missing database or store reads as an empty list.
+ */
+export async function readStoredRows(indexedDB, stores, name = DB_NAME) {
+  const database = await openExisting(indexedDB, name);
+  if (!database) return Object.fromEntries(stores.map((store) => [store, []]));
+  try {
+    const result = {};
+    for (const store of stores) {
+      result[store] = database.objectStoreNames.contains(store)
+        ? await getAll(database, store)
+        : [];
+    }
+    return result;
+  } finally {
+    database.close();
+  }
+}
+
 function requestToPromise(request) {
   return new Promise((resolve, reject) => {
     request.onsuccess = () => resolve(request.result);
