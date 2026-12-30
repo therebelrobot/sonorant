@@ -2,6 +2,7 @@
 // IndexedDB read/write lives in indexed-db.js.
 
 import { confidenceBand } from "../pad/pad-model.ts";
+import { exerciseLabel } from "../exercises.ts";
 import {
   SCHEMA_VERSION,
   measureVersionRow,
@@ -102,7 +103,7 @@ function parseSummary(metricsJson) {
 export function historyRowSummary(entry) {
   const seconds = (entry.durationMs / 1000).toFixed(1);
   const band = entry.confidence == null ? "unknown" : confidenceBand(entry.confidence);
-  return `${entry.kind} · ${seconds} s · confidence: ${band}`;
+  return `${exerciseLabel(entry.kind)} · ${seconds} s · confidence: ${band}`;
 }
 
 /** Sessions newest-first, each with its kind, total duration, and confidence. */
