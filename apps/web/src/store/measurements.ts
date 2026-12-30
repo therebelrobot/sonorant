@@ -13,6 +13,7 @@ export const MEASUREMENT_COPY = {
   heading: "Measurements",
   empty: "No measurements yet. Finish a session first.",
   noData: "This session has no usable measurements.",
+  noVoiced: "No voiced sound was captured in this session.",
   uncalibrated: "Sound level is not shown: this session has no calibration.",
   caveat: "These are this session's own numbers. Nothing is compared with anyone else.",
 };
@@ -121,6 +122,7 @@ export function measurementLines(summary, { calibrated = false, locale = "en-US"
       `${formatMeasure(seconds, 1, { locale })} s, ${formatMeasure(voiced, 0, { locale })}% voiced.`,
     );
   }
+  if (summary.voiced_fraction === 0) lines.push(MEASUREMENT_COPY.noVoiced);
 
   const band = confidenceBand(summary.confidence?.mean_formant ?? 0);
   lines.push(`Confidence: ${band}.`);
