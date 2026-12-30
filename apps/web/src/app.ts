@@ -21,6 +21,7 @@ import {
 import { buildTrendSeries, segmentDistribution, trendPoints, trendTextAlternative } from "./store/trends.ts";
 import { MEASUREMENT_COPY, measurementLines, measurementRows } from "./store/measurements.ts";
 import { TrendView } from "./pad/trend-view.ts";
+import { startupErrorCopy } from "./startup-error.ts";
 import { fromBundle, toBundle } from "./store/bundle.ts";
 import { exportFailure } from "./store/export.ts";
 import { SessionVoiceState, noVoiceStatus, sessionVoiceState } from "./store/session.ts";
@@ -30,7 +31,7 @@ import { APP_VERSION } from "./version.ts";
 import { SCHEMA_VERSION } from "./store/schema.ts";
 import { DIAGNOSTICS_COPY, audioPathFromStream, createDiagnostics } from "./diagnostics.ts";
 
-const PANELS = ["insecure", "permission", "denied", "practice", "status", "checking"];
+const PANELS = ["insecure", "permission", "denied", "startup-error", "practice", "status", "checking"];
 const MAX_SESSION_FRAMES = 20000;
 const SESSION_KIND = "sustained";
 
@@ -43,6 +44,7 @@ const parse = (json) => { try { return JSON.parse(json); } catch { return null; 
 let pipeline = null;
 let pad = null;
 let trendView = null;
+let startupFailure = null;
 let framesSeen = 0;
 let recording = "off";
 let dbPromise = null;
@@ -116,6 +118,23 @@ function renderDiagnostics() {
     }),
   );
   el("diagnostics-thresholds").replaceChildren(...report.warnings.map((w) => listItem(w.text)));
+}
+
+/** Show the dedicated startup-failure screen for a core version/integrity error. */
+function showStartupError(message) {
+  const copy = startupErrorCopy(message);
+  if (!copy) return false;
+  startupFailure = copy;
+  pad = null;
+  const stopping = pipeline;
+  pipeline = null;
+  stopping?.stop().catch(() => {});
+  hideAll();
+  el("startup-error-heading").textContent = copy.heading;
+  el("startup-error-body").textContent = copy.body;
+  el("startup-error-reload").textContent = copy.action;
+  show("startup-error");
+  return true;
 }
 
 function renderSummary(frame) {
@@ -492,6 +511,7 @@ function applyCopy() {
 }
 
 async function attempt() {
+  startupFailure = null;
   hideAll();
   show("status");
   sessionFrames = [];
@@ -503,7 +523,19 @@ async function attempt() {
   const context = AudioContextCtor ? new AudioContextCtor() : null;
   try {
     const stream = await openMicrophone(window);
-    pipeline = await startCapture(stream, { onFrames, onRecording, onVersions, context });
+    pipeline = await startCapture(stream, {
+      onFrames,
+      onRecording,
+      onVersions,
+      onError: showStartupError,
+      context,
+    });
+    if (startupFailure) {
+      const stopping = pipeline;
+      pipeline = null;
+      stopping?.stop().catch(() => {});
+      return;
+    }
     diagnostics.setAudioPath(audioPathFromStream(stream, { sampleRate: pipeline.sampleRate }));
     pad = new PadView(el("pad"));
     recording = "off";
@@ -533,6 +565,7 @@ function start() {
 el("allow").addEventListener("click", attempt);
 el("retry").addEventListener("click", attempt);
 el("reload").addEventListener("click", () => window.location.reload());
+el("startup-error-reload").addEventListener("click", () => window.location.reload());
 el("record-toggle").addEventListener("click", () => {
   const next = recording !== "recording";
   if (next) {
