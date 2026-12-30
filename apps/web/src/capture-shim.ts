@@ -43,6 +43,7 @@ export async function startCapture(
   const worker = new scope.Worker(new URL(WORKER_URL, import.meta.url), { type: "module" });
 
   const pending = new Map();
+  const recordingWaiters = [];
   let nextArchiveId = 0;
   const archiveRequest = (type, payload) => {
     const id = (nextArchiveId += 1);
@@ -66,7 +67,12 @@ export async function startCapture(
     }
     if (data && data.type === FRAMES) {
       onFrames?.(data.frames, data.count, { latencyMs: data.latencyMs, capture: data.capture });
-    } else if (data && data.type === RECORDING) onRecording?.(data.state, data.detail);
+    } else if (data && data.type === RECORDING) {
+      onRecording?.(data.state, data.detail);
+      if (data.state === "off" || data.state === "error") {
+        for (const resolve of recordingWaiters.splice(0)) resolve(data.state);
+      }
+    }
     else if (data && data.type === VERSIONS) onVersions?.(data);
     else if (data && data.type === ERROR) onError?.(data.message);
   });
@@ -96,11 +102,16 @@ export async function startCapture(
     exportArchive: (payload) => archiveRequest(ARCHIVE_EXPORT, { payload }),
     importArchive: ({ bytes, existingJson, passphrase }) =>
       archiveRequest(ARCHIVE_IMPORT, { bytes, payload: { existingJson, passphrase } }),
-    setRecording(on) {
+    setRecording(on, sessionId) {
       worker.postMessage({
         type: on ? RECORD_START : RECORD_STOP,
         sampleRate: context.sampleRate,
+        sessionId,
       });
+      if (!on) {
+        return new Promise((resolve) => recordingWaiters.push(resolve));
+      }
+      return Promise.resolve("recording");
     },
     async stop() {
       node.port.onmessage = null;
@@ -108,6 +119,44 @@ export async function startCapture(
       node.disconnect();
       worker.terminate();
       await context.close();
+    },
+  };
+}
+
+/**
+ * A worker wired only for archive operations, with no microphone or audio graph.
+ * Used for the migration backup prompt before the live pipeline exists.
+ */
+export function createArchiveClient(scope = globalThis) {
+  const worker = new scope.Worker(new URL(WORKER_URL, import.meta.url), { type: "module" });
+
+  const pending = new Map();
+  let nextArchiveId = 0;
+  const archiveRequest = (type, payload) => {
+    const id = (nextArchiveId += 1);
+    return new Promise((resolve, reject) => {
+      pending.set(id, { resolve, reject });
+      worker.postMessage({ type, id, ...payload });
+    });
+  };
+
+  worker.addEventListener("message", (event) => {
+    const data = event.data;
+    if (!data || (data.type !== ARCHIVE_RESULT && data.type !== ARCHIVE_ERROR)) return;
+    const entry = pending.get(data.id);
+    if (!entry) return;
+    pending.delete(data.id);
+    if (data.type === ARCHIVE_RESULT) entry.resolve(data.value);
+    else entry.reject(new Error(data.message));
+  });
+
+  return {
+    describeArchive: (bytes) => archiveRequest(ARCHIVE_DESCRIBE, { bytes }),
+    exportArchive: (payload) => archiveRequest(ARCHIVE_EXPORT, { payload }),
+    importArchive: ({ bytes, existingJson, passphrase }) =>
+      archiveRequest(ARCHIVE_IMPORT, { bytes, payload: { existingJson, passphrase } }),
+    stop() {
+      worker.terminate();
     },
   };
 }

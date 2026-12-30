@@ -83,7 +83,7 @@ test("history is newest first and carries kind, duration and confidence", () => 
   assert.equal(rows[1].confidence, 0.8);
 
   const summary = historyRowSummary(rows[1]);
-  assert.match(summary, /sustained/);
+  assert.match(summary, /Sustained tone/);
   assert.match(summary, /confidence: high/);
 });
 
@@ -129,5 +129,10 @@ test("summaryReliable uses the 0.6 formant threshold", () => {
 
 test("history copy matches phase 6", () => {
   assert.equal(HISTORY_COPY.empty, "No sessions yet. Your practice will appear here.");
+  assert.equal(HISTORY_COPY.loadError.heading, "History could not be loaded");
+  assert.equal(
+    HISTORY_COPY.loadError.body,
+    "The local store could not be read. Your data is still on this device. Try reloading.",
+  );
   assert.equal(HISTORY_COPY.loadError.action, "Reload");
 });

@@ -1,9 +1,10 @@
-// OPFS audio sink (TDD §7). Browser and worker only.
+// OPFS audio store (TDD §7). Browser and worker only.
 //
 // Writes a 32-bit float mono WAV. Each chunk goes through an OPFS sync access
 // handle and is flushed with the RIFF/data sizes kept current, so reloading or
 // closing the page mid-recording keeps the audio already captured instead of
-// leaving an uncommitted writable stream and a 0-byte file.
+// leaving an uncommitted writable stream and a 0-byte file. Reads a stored
+// recording back for the A/B view.
 
 import { WAV_HEADER_BYTES, wavHeader } from "./wav.ts";
 
@@ -16,6 +17,21 @@ interface SyncAccessHandle {
 
 interface SyncAccessFileHandle extends FileSystemFileHandle {
   createSyncAccessHandle(): Promise<SyncAccessHandle>;
+}
+
+/** Read a stored OPFS file, or null when it is absent or unreadable. */
+export async function readOpfsFile(
+  fileName,
+  storage = globalThis.navigator?.storage,
+) {
+  try {
+    const root = await storage.getDirectory();
+    const handle = await root.getFileHandle(fileName);
+    const file = await handle.getFile();
+    return new Uint8Array(await file.arrayBuffer());
+  } catch {
+    return null;
+  }
 }
 
 export async function opfsWavSink(
