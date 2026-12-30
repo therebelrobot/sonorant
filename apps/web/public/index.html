@@ -14,6 +14,10 @@
     <main>
       <h1>Sonorant</h1>
 
+      <p id="monitor-link" hidden>
+        <a href="./monitor.html">Open the full-screen monitor</a>
+      </p>
+
       <p id="checking">Checking your connection&hellip;</p>
 
       <section id="insecure" role="alert" hidden>
@@ -34,6 +38,12 @@
         <h2 id="denied-heading"></h2>
         <p id="denied-body"></p>
         <button id="retry" type="button"></button>
+      </section>
+
+      <section id="startup-error" role="alert" hidden>
+        <h2 id="startup-error-heading"></h2>
+        <p id="startup-error-body"></p>
+        <button id="startup-error-reload" type="button"></button>
       </section>
 
       <section id="practice" hidden>
@@ -104,6 +114,28 @@
           <div id="compare-view" hidden>
             <h4 id="compare-heading"></h4>
             <p id="compare-labels"></p>
+            <div id="compare-traces" hidden>
+              <figure id="compare-earlier-figure" hidden>
+                <figcaption>Earlier</figcaption>
+                <canvas
+                  id="compare-earlier-trace"
+                  width="300"
+                  height="80"
+                  role="img"
+                  aria-label="Waveform of the earlier recording."
+                ></canvas>
+              </figure>
+              <figure id="compare-now-figure" hidden>
+                <figcaption>Now</figcaption>
+                <canvas
+                  id="compare-now-trace"
+                  width="300"
+                  height="80"
+                  role="img"
+                  aria-label="Waveform of the current recording."
+                ></canvas>
+              </figure>
+            </div>
             <ul id="compare-lines"></ul>
             <p id="compare-caveats" role="status" aria-live="polite"></p>
             <p id="compare-normative"></p>
