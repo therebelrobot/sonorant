@@ -4,6 +4,7 @@
 import { COPY, isSecure, openMicrophone } from "./capture.ts";
 import { createArchiveClient, startCapture } from "./capture-shim.ts";
 import { EXERCISE_COPY, EXERCISES, exerciseById, isExerciseId } from "./exercises.ts";
+import { INTEGRITY_COPY, checkInputIntegrity, readAudioPath } from "./integrity.ts";
 import { FRAME_WORDS, decodeFrames } from "./vendor/sonorant/dist/index.js";
 import { PAD_TEXT, PadView } from "./pad/pad-view.ts";
 import { activeFlags, isTrustworthy } from "./pad/pad-model.ts";
@@ -46,7 +47,7 @@ import { classifyImportFailure, importErrorCopy } from "./import-error.ts";
 import { APP_VERSION } from "./version.ts";
 import { DIAGNOSTICS_COPY, audioPathFromStream, createDiagnostics } from "./diagnostics.ts";
 
-const PANELS = ["insecure", "permission", "denied", "startup-error", "practice", "status", "checking", "migration"];
+const PANELS = ["insecure", "permission", "denied", "integrity", "startup-error", "practice", "status", "checking", "migration"];
 const MAX_SESSION_FRAMES = 20000;
 
 const el = (id) => document.getElementById(id);
@@ -55,6 +56,8 @@ const hideAll = () => { for (const id of PANELS) { const n = el(id); if (n) n.hi
 const listItem = (text) => { const li = document.createElement("li"); li.textContent = text; return li; };
 const parse = (json) => { try { return JSON.parse(json); } catch { return null; } };
 
+let pendingCapture = null;
+let integrityTimer = null;
 let pipeline = null;
 let pad = null;
 let trendView = null;
@@ -64,7 +67,6 @@ let startupFailure = null;
 let framesSeen = 0;
 let recording = "off";
 let dbPromise = null;
-let pendingStream = null;
 let selectedExercise = null;
 let startingCapture = false;
 const seenFlags = new Set();
@@ -701,18 +703,18 @@ async function chooseExercise(id) {
   el("exercise-current").textContent = EXERCISE_COPY.current(exercise.label);
   el("practice-body").hidden = false;
   if (pipeline || startingCapture) return;
+  const pending = pendingCapture;
+  if (!pending) return;
+  pendingCapture = null;
   startingCapture = true;
   try {
-    const AudioContextCtor = window.AudioContext ?? window.webkitAudioContext;
-    // Create the audio context inside the click gesture so it starts running.
-    const context = AudioContextCtor ? new AudioContextCtor() : null;
     pad = new PadView(el("pad"));
-    pipeline = await startCapture(pendingStream, {
+    pipeline = await startCapture(pending.stream, {
       onFrames,
       onRecording,
       onVersions,
       onError: showStartupError,
-      context,
+      context: pending.context,
     });
     if (startupFailure) {
       const stopping = pipeline;
@@ -720,7 +722,7 @@ async function chooseExercise(id) {
       stopping?.stop().catch(() => {});
       return;
     }
-    diagnostics.setAudioPath(audioPathFromStream(pendingStream, { sampleRate: pipeline.sampleRate }));
+    diagnostics.setAudioPath(audioPathFromStream(pending.stream, { sampleRate: pipeline.sampleRate }));
     recording = "off";
     renderRecording();
     await refreshHistory();
@@ -732,22 +734,80 @@ async function chooseExercise(id) {
   }
 }
 
+function showIntegrityChecking() {
+  el("integrity-warning").hidden = true;
+  const status = el("integrity-status");
+  status.hidden = false;
+  status.textContent = INTEGRITY_COPY.checking;
+  el("integrity-continue").hidden = true;
+  show("integrity");
+}
+
+function showIntegrityWarning() {
+  el("integrity-warning").hidden = false;
+  el("integrity-heading").textContent = INTEGRITY_COPY.warning.heading;
+  el("integrity-body").textContent = INTEGRITY_COPY.warning.body;
+  const status = el("integrity-status");
+  status.hidden = true;
+  status.textContent = "";
+  const cont = el("integrity-continue");
+  cont.hidden = false;
+  cont.textContent = INTEGRITY_COPY.warning.action;
+}
+
+function showIntegrityClean() {
+  el("integrity-warning").hidden = true;
+  const status = el("integrity-status");
+  status.hidden = false;
+  status.textContent = INTEGRITY_COPY.clean;
+  el("integrity-continue").hidden = true;
+}
+
+function beginPractice() {
+  if (integrityTimer !== null) {
+    clearTimeout(integrityTimer);
+    integrityTimer = null;
+  }
+  hideAll();
+  show("practice");
+  refreshHistory().catch(() => {});
+}
+
 async function attempt() {
   startupFailure = null;
   hideAll();
   show("status");
+  if (integrityTimer !== null) {
+    clearTimeout(integrityTimer);
+    integrityTimer = null;
+  }
+  pendingCapture = null;
   sessionFrames = [];
   sessionStartedAt = null;
   sessionId = null;
   utteranceId = null;
   selectedExercise = null;
+  const AudioContextCtor = window.AudioContext ?? window.webkitAudioContext;
+  // Create the audio context inside the click gesture so it starts running.
+  const context = AudioContextCtor ? new AudioContextCtor() : null;
   try {
-    pendingStream = await openMicrophone(window);
-    diagnostics.setAudioPath(audioPathFromStream(pendingStream));
+    const stream = await openMicrophone(window);
+    pendingCapture = { stream, context };
     hideAll();
-    show("practice");
-    await refreshHistory();
+    showIntegrityChecking();
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    const { clean } = checkInputIntegrity(readAudioPath(stream));
+    if (clean) {
+      showIntegrityClean();
+      integrityTimer = setTimeout(() => {
+        integrityTimer = null;
+        beginPractice();
+      }, 1000);
+    } else {
+      showIntegrityWarning();
+    }
   } catch {
+    pendingCapture = null;
     hideAll();
     show("denied");
   }
@@ -781,6 +841,9 @@ async function start() {
 
 el("allow").addEventListener("click", attempt);
 el("retry").addEventListener("click", attempt);
+el("integrity-continue").addEventListener("click", () => {
+  beginPractice();
+});
 el("reload").addEventListener("click", () => window.location.reload());
 el("history-error-reload").addEventListener("click", () => window.location.reload());
 el("startup-error-reload").addEventListener("click", () => window.location.reload());
