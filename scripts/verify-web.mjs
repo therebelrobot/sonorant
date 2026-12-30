@@ -180,6 +180,7 @@ async function checkStartupFailure(browser, label, routePattern, handler, expect
   try {
     await page.goto(BASE);
     await page.getByRole("button", { name: "Allow microphone" }).click();
+    await page.getByRole("radio", { name: "Sustained tone" }).check();
     const heading = page.getByRole("heading", { name: expectedHeading });
     await heading.waitFor({ timeout: 20000 }).catch(() => {});
     check(`${label}: startup failure panel shows`, await heading.isVisible());
@@ -270,6 +271,18 @@ async function main() {
       .then(() => check("reaches the live practice view", true))
       .catch(() => check("reaches the live practice view", false));
 
+    check(
+      "the exercise chooser shows after permission",
+      await page.getByRole("heading", { name: "Choose an exercise" }).isVisible(),
+    );
+    check("practice body waits for an exercise choice", await page.locator("#practice-body").isHidden());
+
+    await page.getByRole("radio", { name: "Sustained tone" }).check();
+    check(
+      "choosing an exercise opens the practice body",
+      await page.locator("#practice-body").isVisible(),
+    );
+
     await waitForFrames(page)
       .then(() => check("frames flow through the wasm core", true))
       .catch(() => check("frames flow through the wasm core", false));
@@ -310,6 +323,10 @@ async function main() {
     check(
       "a session is stored",
       /saved/.test(await page.locator("#history-status").textContent()),
+    );
+    check(
+      "the stored session records the chosen exercise",
+      /Sustained tone/.test(await page.locator("#history-list").textContent()),
     );
 
     async function canvasHasInk(selector) {
@@ -597,6 +614,7 @@ async function main() {
       .getByRole("heading", { name: "Live practice" })
       .waitFor({ timeout: 15000 })
       .catch(() => {});
+    await page.getByRole("radio", { name: "Sustained tone" }).check();
 
     const dir = mkdtempSync(join(tmpdir(), "sonorant-verify-"));
     const exportedPath = join(dir, "exported.zip");
@@ -783,6 +801,7 @@ async function main() {
       .getByRole("heading", { name: "Live practice" })
       .waitFor({ timeout: 15000 })
       .catch(() => {});
+    await brokenPage.getByRole("radio", { name: "Sustained tone" }).check();
     const historyError = brokenPage.locator("#history-error");
     await historyError.waitFor({ state: "visible", timeout: 5000 }).catch(() => {});
     check("unreadable local store shows the history error", await historyError.isVisible());
@@ -922,6 +941,7 @@ async function main() {
     const silentPage = await silentContext.newPage();
     await silentPage.goto(BASE);
     await silentPage.getByRole("button", { name: "Allow microphone" }).click();
+    await silentPage.getByRole("radio", { name: "Sustained tone" }).check();
     await waitForFrames(silentPage).catch(() => {});
     await silentPage
       .waitForFunction(

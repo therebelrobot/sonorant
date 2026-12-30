@@ -66,6 +66,20 @@
 
       <section id="practice" hidden>
         <h2>Live practice</h2>
+
+        <section id="exercise" aria-labelledby="exercise-heading">
+          <h3 id="exercise-heading"></h3>
+          <p id="exercise-prompt"></p>
+          <div
+            id="exercise-list"
+            role="radiogroup"
+            aria-labelledby="exercise-heading"
+            aria-describedby="exercise-prompt"
+          ></div>
+          <p id="exercise-current" role="status" aria-live="polite"></p>
+        </section>
+
+        <div id="practice-body" hidden>
         <p id="pad-legend">
           Pitch (Hz) runs across; resonance (semitones) runs up. Pitch is drawn as
           circles; resonance is marked with squares.
@@ -241,6 +255,7 @@
             <p id="import-report" role="status" aria-live="polite"></p>
           </div>
         </section>
+        </div>
       </section>
     </main>
     <script type="module" src="./app.js"></script>
