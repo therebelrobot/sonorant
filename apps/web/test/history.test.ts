@@ -129,5 +129,10 @@ test("summaryReliable uses the 0.6 formant threshold", () => {
 
 test("history copy matches phase 6", () => {
   assert.equal(HISTORY_COPY.empty, "No sessions yet. Your practice will appear here.");
+  assert.equal(HISTORY_COPY.loadError.heading, "History could not be loaded");
+  assert.equal(
+    HISTORY_COPY.loadError.body,
+    "The local store could not be read. Your data is still on this device. Try reloading.",
+  );
   assert.equal(HISTORY_COPY.loadError.action, "Reload");
 });
