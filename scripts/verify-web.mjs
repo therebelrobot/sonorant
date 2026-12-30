@@ -89,10 +89,16 @@ async function main() {
         "enable-local-history": true,
         "enable-history-ab": true,
         "enable-longitudinal-trends": true,
+        "enable-fullscreen-monitor": true,
       };
     });
     const page = await context.newPage();
     await page.goto(BASE);
+
+    check(
+      "the full-screen monitor link is offered when enabled",
+      await page.getByRole("link", { name: "Open the full-screen monitor" }).isVisible(),
+    );
 
     check(
       "microphone permission panel shows",
@@ -148,6 +154,113 @@ async function main() {
       /saved/.test(await page.locator("#history-status").textContent()),
     );
 
+    async function canvasHasInk(selector) {
+      return page.evaluate((sel) => {
+        const canvas = document.querySelector(sel);
+        if (!(canvas instanceof HTMLCanvasElement)) return false;
+        const ctx = canvas.getContext("2d");
+        if (!ctx) return false;
+        const data = ctx.getImageData(0, 0, canvas.width, canvas.height).data;
+        for (let i = 3; i < data.length; i += 4) {
+          if (data[i] !== 0) return true;
+        }
+        return false;
+      }, selector);
+    }
+
+    async function waitRecording(text) {
+      await page.waitForFunction(
+        (expected) =>
+          (document.getElementById("recording-status")?.textContent ?? "").startsWith(expected),
+        text,
+        { timeout: 10000 },
+      );
+    }
+
+    async function waitHistorySaved() {
+      await page.waitForFunction(
+        () => /saved|Nothing to save/.test(document.getElementById("history-status")?.textContent ?? ""),
+        null,
+        { timeout: 10000 },
+      );
+    }
+
+    // Record a second session (finishing while recording is on closes it).
+    await page.getByRole("button", { name: "Turn on recording" }).click();
+    await waitRecording("Recording on.");
+    await page.waitForTimeout(900);
+    await page.evaluate(() => {
+      const status = document.getElementById("history-status");
+      if (status) status.textContent = "";
+    });
+    await page.getByRole("button", { name: "Finish session" }).click();
+    await waitHistorySaved();
+    await waitRecording("Recording is off.");
+    check(
+      "finishing while recording on stops and saves the session",
+      /saved/.test(await page.locator("#history-status").textContent()),
+    );
+
+    await page.getByRole("button", { name: "Compare the two most recent" }).click();
+    await page.waitForFunction(
+      () => {
+        const view = document.getElementById("compare-view");
+        return view && !view.hidden;
+      },
+      null,
+      { timeout: 5000 },
+    );
+    await page.waitForTimeout(400);
+    check(
+      "one recorded and one unrecorded session shows the no-audio caveat",
+      (await page.locator("#compare-caveats").textContent())?.includes(
+        "This session has no recording, so only the measurements can be compared.",
+      ),
+    );
+    check(
+      "only the available side renders a waveform trace",
+      (await page.locator("#compare-earlier-figure").isHidden()) &&
+        (await page.locator("#compare-now-figure").isVisible()) &&
+        (await canvasHasInk("#compare-now-trace")),
+    );
+
+    // Record a third session and stop explicitly before finishing.
+    await page.getByRole("button", { name: "Turn on recording" }).click();
+    await waitRecording("Recording on.");
+    await page.waitForTimeout(900);
+    await page.getByRole("button", { name: "Stop recording" }).click();
+    await waitRecording("Recording is off.");
+    await page.evaluate(() => {
+      const status = document.getElementById("history-status");
+      if (status) status.textContent = "";
+    });
+    await page.getByRole("button", { name: "Finish session" }).click();
+    await waitHistorySaved();
+    await page.getByRole("button", { name: "Compare the two most recent" }).click();
+    await page
+      .waitForFunction(
+        () =>
+          !document.getElementById("compare-earlier-figure")?.hidden &&
+          !document.getElementById("compare-now-figure")?.hidden,
+        null,
+        { timeout: 5000 },
+      )
+      .catch(() => {});
+    await page.waitForTimeout(300);
+    check(
+      "two recorded sessions omit the no-audio caveat",
+      !(await page.locator("#compare-caveats").textContent())?.includes(
+        "This session has no recording",
+      ) && (await page.locator("#compare-labels").textContent()) === "Comparing Earlier with Now.",
+    );
+    check(
+      "both recorded sides render labelled waveform traces",
+      (await page.locator("#compare-earlier-figure").isVisible()) &&
+        (await page.locator("#compare-now-figure").isVisible()) &&
+        (await canvasHasInk("#compare-earlier-trace")) &&
+        (await canvasHasInk("#compare-now-trace")),
+    );
+
     await page.getByLabel("Passphrase").first().fill("verify");
     const downloadPromise = page.waitForEvent("download", { timeout: 20000 }).catch(() => null);
     await page.getByRole("button", { name: "Export history" }).click();
@@ -187,6 +300,59 @@ async function main() {
     check(
       "Try again re-runs the export",
       retried !== null && /\.zip$/.test(retried.suggestedFilename()),
+    );
+
+    // Full-screen monitor page (issue #14).
+    await page.goto(`${BASE}/monitor.html`);
+    check(
+      "monitor opens on its target setup",
+      await page.getByRole("heading", { name: "Set your targets" }).isVisible(),
+    );
+
+    await page.getByRole("button", { name: "Start monitoring" }).click();
+    await page
+      .locator("#monitor-live")
+      .waitFor({ state: "visible", timeout: 15000 })
+      .then(() => check("monitor reaches the live view", true))
+      .catch(() => check("monitor reaches the live view", false));
+
+    await page
+      .waitForFunction(
+        () => /\d+ frames analysed/.test(document.getElementById("monitor-frames")?.textContent ?? ""),
+        null,
+        { timeout: 20000 },
+      )
+      .then(() => check("monitor receives frames from the core", true))
+      .catch(() => check("monitor receives frames from the core", false));
+    check(
+      "monitor trace caption states the smoothing mode",
+      /Smoothed, 120 ms/.test(await page.locator("#monitor-trace-caption").textContent()),
+    );
+    check(
+      "monitor canvas accessible name states the smoothing mode",
+      /Smoothed, 120 ms/.test((await page.locator("#monitor-canvas").getAttribute("aria-label")) ?? ""),
+    );
+
+    await page.getByRole("button", { name: "End session" }).click();
+    await page
+      .getByRole("heading", { name: "Session statistics" })
+      .waitFor({ state: "visible", timeout: 5000 })
+      .then(() => check("monitor reports statistics after a session", true))
+      .catch(() => check("monitor reports statistics after a session", false));
+
+    const statsLines = await page.locator("#monitor-stats-lines li").allTextContents();
+    check(
+      "statistics cover both pitch and resonance",
+      statsLines.length === 2 && /Pitch:/.test(statsLines[0]) && /Resonance:/.test(statsLines[1]),
+    );
+    check(
+      "each channel gives the four measures or an honest no-data line",
+      statsLines.length === 2 &&
+        statsLines.every(
+          (line) =>
+            (/average/.test(line) && /median/.test(line) && /max/.test(line) && /min/.test(line)) ||
+            /no data/.test(line),
+        ),
     );
 
     await browser.close();
