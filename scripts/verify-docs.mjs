@@ -107,10 +107,74 @@ async function main() {
       (await page.locator("figure.sonorant-trend svg path").count()) >= 1,
     );
 
+    await page.goto(`${BASE}#/`, { waitUntil: "networkidle" });
+    check(
+      "the home header shows the Direction B brand mark",
+      (await page.locator("header .brand svg").count()) === 1,
+    );
+    check("the home shows two audience cards", (await page.locator(".audience-card").count()) === 2);
+    check(
+      "the practice tool CTA uses the safe fallback",
+      (await page.getByRole("link", { name: "Open the practice tool" }).getAttribute("href")) ===
+        "#/visualizations",
+    );
+    check(
+      "the audience CTAs route to the right pages",
+      (await page.getByRole("link", { name: "Read the developer guide" }).getAttribute("href")) ===
+        "#/guide" &&
+        (await page.getByRole("link", { name: "Browse packages" }).getAttribute("href")) ===
+          "#/packages" &&
+        (await page.getByRole("link", { name: "Try the visualizations" }).getAttribute("href")) ===
+          "#/visualizations",
+    );
+    check(
+      "the plateau card is marked illustrative",
+      /ILLUSTRATIVE — not a measurement/.test(await page.locator(".plateau-card").innerText()),
+    );
+    check("all eight principles remain", (await page.locator(".principles__row").count()) === 8);
+
+    const themeButton = page.getByRole("button", { name: /theme$/ });
+    const beforeTheme = await page.evaluate(() => document.documentElement.dataset.theme);
+    await themeButton.click();
+    const savedTheme = await page.evaluate(() => ({
+      theme: document.documentElement.dataset.theme,
+      stored: localStorage.getItem("sonorant-docs-theme"),
+    }));
+    check(
+      "theme toggle flips and persists",
+      savedTheme.theme !== beforeTheme && savedTheme.stored === savedTheme.theme,
+    );
+    await themeButton.click();
+
+    await page.setViewportSize({ width: 390, height: 844 });
+    const menuButton = page.getByRole("button", { name: "Open navigation menu" });
+    const menuBox = await menuButton.boundingBox();
+    check(
+      "mobile menu button is at least 44×44",
+      Boolean(menuBox && menuBox.width >= 44 && menuBox.height >= 44),
+      menuBox ? `${Math.round(menuBox.width)}×${Math.round(menuBox.height)}` : "missing",
+    );
+    await menuButton.click();
+    const primaryNav = page.getByRole("navigation", { name: "Primary" });
+    const mobileLinks = await primaryNav.getByRole("link").count();
+    check(
+      "mobile menu opens the four-route panel",
+      mobileLinks === 4 && (await primaryNav.getByRole("link").first().isVisible()),
+      `${mobileLinks} link(s)`,
+    );
+    await page.keyboard.press("Escape");
+    check(
+      "mobile menu closes on Escape",
+      (await page
+        .getByRole("button", { name: "Open navigation menu" })
+        .getAttribute("aria-expanded")) === "false",
+    );
+    await page.setViewportSize({ width: 1280, height: 720 });
+
     for (const [hash, heading] of [
       ["#/guide", "Developer guide"],
       ["#/packages", "Packages"],
-      ["#/", "Sonorant"],
+      ["#/", "See what is actually changing in your voice."],
     ]) {
       await page.goto(`${BASE}${hash}`, { waitUntil: "domcontentloaded" });
       const visible = await page

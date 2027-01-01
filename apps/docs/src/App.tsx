@@ -1,5 +1,6 @@
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 
+import { BrandMark } from "./components/BrandMark";
 import { Home } from "./pages/Home";
 import { Guide } from "./pages/Guide";
 import { Visualizations } from "./pages/Visualizations";
@@ -24,9 +25,24 @@ function currentPath(): string {
   return hash === "" ? "/" : hash;
 }
 
-export function Link({ to, children }: { to: string; children: ReactNode }) {
+export function Link({
+  to,
+  children,
+  current = false,
+  onNavigate,
+}: {
+  to: string;
+  children: ReactNode;
+  current?: boolean;
+  onNavigate?: () => void;
+}) {
   return (
-    <a className="site-nav__link" href={`#${to}`}>
+    <a
+      className={current ? "site-nav__link site-nav__link--current" : "site-nav__link"}
+      href={`#${to}`}
+      aria-current={current ? "page" : undefined}
+      onClick={onNavigate}
+    >
       {children}
     </a>
   );
@@ -56,14 +72,33 @@ function ThemeToggle() {
 
 export function App() {
   const [path, setPath] = useState<string>(currentPath);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const menuButtonRef = useRef<HTMLButtonElement>(null);
+  const navRef = useRef<HTMLElement>(null);
+
   useEffect(() => {
-    const onHash = () => setPath(currentPath());
+    const onHash = () => {
+      setPath(currentPath());
+      setMenuOpen(false);
+    };
     window.addEventListener("hashchange", onHash);
     return () => window.removeEventListener("hashchange", onHash);
   }, []);
 
-  const route = ROUTES.find((r) => r.path === path) ?? ROUTES[0];
-  const page = route as Route;
+  useEffect(() => {
+    if (!menuOpen) return;
+    navRef.current?.querySelector<HTMLAnchorElement>("a")?.focus();
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        setMenuOpen(false);
+        menuButtonRef.current?.focus();
+      }
+    };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [menuOpen]);
+
+  const page = (ROUTES.find((r) => r.path === path) ?? ROUTES[0]) as Route;
 
   return (
     <div className="site">
@@ -71,15 +106,43 @@ export function App() {
         Skip to content
       </a>
       <header className="site-header">
-        <Link to="/">Sonorant</Link>
-        <nav className="site-nav" aria-label="Primary">
+        <a className="brand" href="#/">
+          <BrandMark className="brand__mark" />
+          <span className="brand__word">Sonorant</span>
+        </a>
+        <nav
+          ref={navRef}
+          id="site-nav"
+          className={menuOpen ? "site-nav site-nav--open" : "site-nav"}
+          aria-label="Primary"
+        >
           {ROUTES.map((r) => (
-            <Link key={r.path} to={r.path}>
+            <Link
+              key={r.path}
+              to={r.path}
+              current={r.path === page.path}
+              onNavigate={() => setMenuOpen(false)}
+            >
               {r.label}
             </Link>
           ))}
         </nav>
         <ThemeToggle />
+        <button
+          ref={menuButtonRef}
+          type="button"
+          className="menu-button"
+          aria-controls="site-nav"
+          aria-expanded={menuOpen}
+          aria-label={menuOpen ? "Close navigation menu" : "Open navigation menu"}
+          onClick={() => setMenuOpen((open) => !open)}
+        >
+          <span className="menu-button__bars" aria-hidden="true">
+            <span />
+            <span />
+            <span />
+          </span>
+        </button>
       </header>
       <main id="main" className="site-main">
         {page.element}
@@ -89,6 +152,11 @@ export function App() {
           Sonorant is public domain (<a href="https://unlicense.org">Unlicense</a>). It has no
           backend, makes no network requests, and stores nothing on a server.
         </p>
+        <nav className="site-footer__links" aria-label="Documentation">
+          <a href="#/guide">Developer guide</a>
+          <a href="#/visualizations">Visualizations</a>
+          <a href="#/packages">Packages</a>
+        </nav>
       </footer>
     </div>
   );
