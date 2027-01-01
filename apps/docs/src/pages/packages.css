@@ -1,0 +1,199 @@
+/* Packages page (issue #52). Scoped under .packages to match the docs cards. */
+
+.packages .breadcrumb ol {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  list-style: none;
+  margin: 0 0 16px;
+  padding: 0;
+  font-size: 0.9rem;
+  color: var(--muted);
+}
+
+.packages .breadcrumb li + li::before {
+  content: "/";
+  margin-right: 8px;
+  color: var(--muted);
+}
+
+.packages .breadcrumb a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 24px;
+  text-decoration: none;
+}
+
+.packages .breadcrumb a:hover {
+  text-decoration: underline;
+}
+
+.packages .breadcrumb [aria-current="page"] {
+  color: var(--ink);
+}
+
+.packages__header {
+  margin-bottom: 8px;
+}
+
+.package-grid,
+.crate-list {
+  list-style: none;
+  margin: 12px 0;
+  padding: 0;
+  display: grid;
+  gap: 12px;
+}
+
+@media (min-width: 720px) {
+  .package-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+.package-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 14px;
+  background: var(--panel);
+  min-width: 0;
+}
+
+.package-card__pill {
+  margin: 0;
+}
+
+.package-card__pill code,
+.crate-list__name code {
+  font-size: 0.95rem;
+  font-weight: 600;
+  color: var(--accent);
+  background: color-mix(in oklab, var(--accent) 12%, transparent);
+  padding: 0.2em 0.5em;
+  border-radius: 6px;
+  overflow-wrap: anywhere;
+}
+
+.package-card__what {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.95rem;
+  flex: 1;
+}
+
+.package-card__install {
+  margin: 0;
+  padding-top: 8px;
+  border-top: 1px solid var(--line);
+  overflow-x: auto;
+}
+
+.package-card__install code {
+  display: inline-block;
+  white-space: nowrap;
+  background: color-mix(in oklab, var(--ink) 8%, transparent);
+  padding: 0.2em 0.45em;
+  border-radius: 6px;
+}
+
+.package-callout {
+  margin: 16px 0;
+  border: 1px solid var(--line);
+  border-left: 3px solid var(--accent);
+  border-radius: 10px;
+  padding: 12px 14px;
+  background: var(--panel);
+}
+
+.package-callout__kicker {
+  margin: 0 0 2px;
+  font-size: 0.75rem;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--muted);
+  font-weight: 600;
+}
+
+.package-callout__title {
+  margin: 0 0 4px;
+  font-weight: 600;
+}
+
+.package-callout__body {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.95rem;
+}
+
+.crate-list__item {
+  display: grid;
+  gap: 4px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 12px 14px;
+  background: var(--panel);
+  min-width: 0;
+}
+
+@media (min-width: 720px) {
+  .crate-list__item {
+    grid-template-columns: minmax(180px, 220px) minmax(0, 1fr);
+    align-items: baseline;
+    gap: 14px;
+  }
+}
+
+.crate-list__name {
+  margin: 0;
+  min-width: 0;
+}
+
+.crate-list__what {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.95rem;
+}
+
+.packages__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin: 32px 0 8px;
+}
+
+.packages .button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  padding: 8px 16px;
+  border-radius: 8px;
+  border: 1px solid var(--line);
+  font-weight: 600;
+  text-align: center;
+}
+
+.packages .button--primary {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--accent-ink);
+}
+
+.packages .button--secondary {
+  background: var(--panel);
+  color: var(--ink);
+}
+
+.packages__actions .button:hover {
+  text-decoration: underline;
+}
+
+.packages a:focus-visible,
+.packages button:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
