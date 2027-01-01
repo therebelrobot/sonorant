@@ -120,6 +120,55 @@ async function main() {
       check(`the ${heading} page renders`, visible);
     }
 
+    // Packages page (issue #52): npm cards, crate list, callout, licence and CTAs.
+    await page.goto(`${BASE}#/packages`, { waitUntil: "domcontentloaded" });
+    await page.getByRole("heading", { name: "Packages", exact: false }).first().waitFor();
+    const packagesText = await page.locator("article.packages").innerText();
+    check(
+      "the packages page shows a Home / Packages breadcrumb",
+      (await page.locator("article.packages nav.breadcrumb li").allInnerTexts()).join("/") ===
+        "Home/Packages",
+    );
+    const npmCards = await page.locator("article.packages .package-card").allInnerTexts();
+    check(
+      "all three npm packages show a name, description and install line",
+      npmCards.length === 3 &&
+        ["sonorant", "sonorant-cli", "sonorant-react"].every((name, i) =>
+          npmCards[i].includes(name) && npmCards[i].includes(`npm install ${name}`),
+        ),
+    );
+    const crates = await page.locator("article.packages .crate-list__item").allInnerTexts();
+    check(
+      "all seven Rust crates are listed and sonorant-cli is marked Rust",
+      crates.length === 7 &&
+        crates.some((text) => text.includes("sonorant-cli (Rust)")) &&
+        crates.some((text) => text.includes("sonorant-core")),
+    );
+    check(
+      "the name-collision callout is shown",
+      /Same name, two registries/.test(packagesText) &&
+        /crates\.io/.test(packagesText) &&
+        /npm/.test(packagesText),
+    );
+    check(
+      "the licence and supply-chain text is retained",
+      /Unlicense/.test(packagesText) &&
+        /cargo-deny/.test(packagesText) &&
+        /provenance/.test(packagesText) &&
+        /recorded and compared at startup/.test(packagesText),
+    );
+    check(
+      "the packages page CTAs are present",
+      (await page.getByRole("link", { name: "Read the developer guide" }).count()) >= 1 &&
+        (await page.getByRole("link", { name: "Try the visualizations" }).count()) >= 1,
+    );
+    await page.setViewportSize({ width: 390, height: 844 });
+    const packagesOverflow = await page.evaluate(
+      () => document.documentElement.scrollWidth > document.documentElement.clientWidth + 1,
+    );
+    check("the packages page does not overflow at 390px", !packagesOverflow);
+    await page.setViewportSize({ width: 1280, height: 800 });
+
     check("no console errors", consoleErrors.length === 0, consoleErrors.join(" | "));
 
     // The live path loads the real WASM core and captures the (fake) microphone.
