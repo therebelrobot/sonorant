@@ -130,6 +130,7 @@ async function main() {
       (await page.getByRole("link", { name: "Read the developer guide" }).count()) >= 1,
     );
 
+    await page.setViewportSize({ width: 1440, height: 900 });
     await page.goto(`${BASE}#/`, { waitUntil: "networkidle" });
     check(
       "the home header shows the Direction B brand mark",
@@ -156,6 +157,101 @@ async function main() {
     );
     check("all eight principles remain", (await page.locator(".principles__row").count()) === 8);
 
+    const homeDesktop = await page.evaluate(() => {
+      const q = (s) => document.querySelector(s);
+      const cs = (e, p) => getComputedStyle(e)[p];
+      const rect = (e) => {
+        const b = e.getBoundingClientRect();
+        return { x: b.x, y: b.y, width: b.width, height: b.height, right: b.right, bottom: b.bottom };
+      };
+      const cards = [...document.querySelectorAll(".audience-card")];
+      const h1 = q(".home h1");
+      const traineeKicker = q(".audience-card--trainee .audience-card__kicker");
+      const devKicker = q(".audience-card:not(.audience-card--trainee) .audience-card__kicker");
+      const whyPs = [...document.querySelectorAll(".home-why__text p")];
+      const principles = q(".principles");
+      const row = q(".principles__row");
+      return {
+        homeWidth: rect(q(".prose--home")).width,
+        cards: cards.map(rect),
+        gridGap: parseFloat(cs(q(".audience-grid"), "columnGap")),
+        h1FontSize: parseFloat(cs(h1, "fontSize")),
+        h1LineHeight: parseFloat(cs(h1, "lineHeight")),
+        h1Lines: (() => {
+          const r = document.createRange();
+          r.selectNodeContents(h1);
+          return r.getClientRects().length;
+        })(),
+        traineeKicker: {
+          bg: cs(traineeKicker, "backgroundColor"),
+          color: cs(traineeKicker, "color"),
+          border: cs(traineeKicker, "borderColor"),
+        },
+        devKicker: {
+          bg: cs(devKicker, "backgroundColor"),
+          color: cs(devKicker, "color"),
+          border: cs(devKicker, "borderColor"),
+        },
+        whyPCount: whyPs.length,
+        whyWeights: whyPs.map((p) => Number(cs(p, "fontWeight"))),
+        whyLast: whyPs.at(-1)?.innerText.trim() ?? "",
+        principleColumns: cs(principles, "gridTemplateColumns").split(" ").length,
+        dtFontSize: parseFloat(cs(row.querySelector("dt"), "fontSize")),
+        ddFontSize: parseFloat(cs(row.querySelector("dd"), "fontSize")),
+        accentBarWidth: parseFloat(cs(row, "borderLeftWidth")),
+      };
+    });
+    check(
+      "desktop home content is 1248px wide",
+      Math.abs(homeDesktop.homeWidth - 1248) <= 2,
+      `${Math.round(homeDesktop.homeWidth)}px`,
+    );
+    check(
+      "audience cards are 600px wide with a 48px gap",
+      homeDesktop.cards.every((c) => Math.abs(c.width - 600) <= 2) &&
+        Math.abs(homeDesktop.cards[1].x - homeDesktop.cards[0].right - 48) <= 2 &&
+        Math.abs(homeDesktop.gridGap - 48) <= 1,
+      homeDesktop.cards.map((c) => `${Math.round(c.width)}px`).join(" / "),
+    );
+    check(
+      "desktop H1 uses the 64px/1.05 type scale and wraps to two lines",
+      Math.abs(homeDesktop.h1FontSize - 64) <= 0.5 &&
+        Math.abs(homeDesktop.h1LineHeight / homeDesktop.h1FontSize - 1.05) <= 0.02 &&
+        homeDesktop.h1Lines === 2,
+      `${homeDesktop.h1FontSize}px / ${homeDesktop.h1LineHeight}px, ${homeDesktop.h1Lines} line(s)`,
+    );
+    check(
+      "patient kicker is the teal-positive filled pill",
+      homeDesktop.traineeKicker.bg === "rgb(18, 58, 51)" &&
+        homeDesktop.traineeKicker.color === "rgb(116, 214, 194)" &&
+        homeDesktop.traineeKicker.border === "rgb(116, 214, 194)",
+      JSON.stringify(homeDesktop.traineeKicker),
+    );
+    check(
+      "developer kicker is the dark control pill with accent text",
+      homeDesktop.devKicker.bg === "rgb(28, 42, 51)" &&
+        homeDesktop.devKicker.color === "rgb(111, 182, 230)" &&
+        homeDesktop.devKicker.border === "rgb(83, 102, 115)",
+      JSON.stringify(homeDesktop.devKicker),
+    );
+    check(
+      "Why has two prose paragraphs plus a bold kicker",
+      homeDesktop.whyPCount === 3 &&
+        homeDesktop.whyWeights[0] < 600 &&
+        homeDesktop.whyWeights[1] < 600 &&
+        homeDesktop.whyWeights[2] >= 600 &&
+        /Sonorant measures resonance, and gives it away\./.test(homeDesktop.whyLast),
+      `${homeDesktop.whyPCount} paragraphs, weights ${homeDesktop.whyWeights.join("/")}`,
+    );
+    check(
+      "principles are a compact two-column grid with 3px accent bars",
+      homeDesktop.principleColumns === 2 &&
+        Math.abs(homeDesktop.dtFontSize - 14) <= 0.5 &&
+        Math.abs(homeDesktop.ddFontSize - 12) <= 0.5 &&
+        Math.abs(homeDesktop.accentBarWidth - 3) <= 0.1,
+      `${homeDesktop.principleColumns} columns, ${homeDesktop.dtFontSize}/${homeDesktop.ddFontSize}px, bar ${homeDesktop.accentBarWidth}px`,
+    );
+
     const themeButton = page.getByRole("button", { name: /theme$/ });
     const beforeTheme = await page.evaluate(() => document.documentElement.dataset.theme);
     await themeButton.click();
@@ -170,6 +266,49 @@ async function main() {
     await themeButton.click();
 
     await page.setViewportSize({ width: 390, height: 844 });
+    const mobileHome = await page.evaluate(() => {
+      const q = (s) => document.querySelector(s);
+      const rect = (e) => {
+        const b = e.getBoundingClientRect();
+        return { top: b.top, bottom: b.bottom, left: b.left, right: b.right };
+      };
+      const primary = q(".audience-card--trainee .button--primary");
+      const secondary = q(".audience-card--trainee .button--secondary");
+      const cards = [...document.querySelectorAll(".audience-card")];
+      return {
+        themeLabel: q(".theme-toggle").innerText.trim(),
+        primary: rect(primary),
+        secondary: rect(secondary),
+        developerTop: rect(cards[1]).top,
+        overflow: document.documentElement.scrollWidth > document.documentElement.clientWidth + 1,
+        principlesColumns: getComputedStyle(q(".principles")).gridTemplateColumns.split(" ").length,
+      };
+    });
+    check(
+      "the mobile theme pill shows the compact Light label",
+      mobileHome.themeLabel === "Light",
+      mobileHome.themeLabel,
+    );
+    check(
+      "the patient card and both patient CTAs are visible at 390×844",
+      mobileHome.primary.top >= 0 &&
+        mobileHome.primary.bottom <= 844 &&
+        mobileHome.secondary.top >= 0 &&
+        mobileHome.secondary.bottom <= 844,
+      `primary ${Math.round(mobileHome.primary.top)}–${Math.round(mobileHome.primary.bottom)}, secondary ${Math.round(mobileHome.secondary.top)}–${Math.round(mobileHome.secondary.bottom)}`,
+    );
+    check(
+      "the developer card starts below the mobile fold",
+      mobileHome.developerTop > 844,
+      `${Math.round(mobileHome.developerTop)}px`,
+    );
+    check("Home has no horizontal overflow at 390px", !mobileHome.overflow);
+    check(
+      "principles collapse to one column on mobile",
+      mobileHome.principlesColumns === 1,
+      `${mobileHome.principlesColumns} column(s)`,
+    );
+
     const menuButton = page.getByRole("button", { name: "Open navigation menu" });
     const menuBox = await menuButton.boundingBox();
     check(
