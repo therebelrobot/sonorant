@@ -86,7 +86,9 @@ async function main() {
       args: ["--use-fake-ui-for-media-stream", "--use-fake-device-for-media-stream"],
     });
     const context = await browser.newContext();
-    await context.grantPermissions(["microphone"], { origin: BASE });
+    await context.grantPermissions(["microphone", "clipboard-read", "clipboard-write"], {
+      origin: BASE,
+    });
     const page = await context.newPage();
     page.on("console", (msg) => {
       if (msg.type() === "error") consoleErrors.push(msg.text());
@@ -183,6 +185,65 @@ async function main() {
         .catch(() => false);
       check(`the ${heading} page renders`, visible);
     }
+
+    await page.goto(`${BASE}#/guide`, { waitUntil: "domcontentloaded" });
+    const tocLinks = page.getByRole("navigation", { name: "On this page" }).getByRole("link");
+    check("the guide outline lists all seven sections", (await tocLinks.count()) === 7);
+    const sectionAnchors = await page.locator("article.prose h2[id]").count();
+    check("all seven guide sections have stable ids", sectionAnchors === 7, `${sectionAnchors}`);
+    check(
+      "the guide breadcrumb links back home",
+      (await page
+        .getByRole("navigation", { name: "Breadcrumb" })
+        .getByRole("link", { name: "Home" })
+        .getAttribute("href")) === "#/",
+    );
+    check("the guide uses three callouts", (await page.locator(".callout").count()) === 3);
+    check(
+      "the guide ends with the Continue CTA",
+      (await page.getByRole("link", { name: "Continue to Visualizations" }).getAttribute("href")) ===
+        "#/visualizations",
+    );
+
+    await tocLinks.getByText("Architecture").click();
+    await page.waitForTimeout(400);
+    check(
+      "the outline link moves keyboard focus to its section",
+      (await page.evaluate(() => document.activeElement?.id)) === "architecture",
+    );
+
+    const firstCopy = page.locator(".code").first().getByRole("button", { name: /^Copy/ });
+    await firstCopy.click();
+    await page.waitForFunction(
+      () => document.querySelector(".code__status")?.textContent?.includes("Copied."),
+      null,
+      { timeout: 3000 },
+    );
+    const copied = await page.evaluate(() => navigator.clipboard.readText());
+    check(
+      "the Copy control copies the exact code sample",
+      copied === (await page.locator(".code__pre code").first().textContent()),
+    );
+
+    await page.evaluate(() => {
+      Object.defineProperty(navigator, "clipboard", {
+        configurable: true,
+        value: { writeText: () => Promise.reject(new Error("denied")) },
+      });
+    });
+    await page.locator(".code").nth(1).getByRole("button", { name: /^Copy/ }).click();
+    const failed = await page
+      .waitForFunction(
+        () => document.querySelectorAll(".code__status")[1]?.textContent?.includes("Copy failed"),
+        null,
+        { timeout: 3000 },
+      )
+      .then(() => true)
+      .catch(() => false);
+    check(
+      "clipboard failure leaves a recoverable selection",
+      failed && (await page.evaluate(() => (window.getSelection()?.toString() ?? "").length > 0)),
+    );
 
     check("no console errors", consoleErrors.length === 0, consoleErrors.join(" | "));
 
