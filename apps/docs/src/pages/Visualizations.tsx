@@ -6,7 +6,6 @@ import {
   TrendChart,
   VoicePad,
   buildTrendSeries,
-  channelLabel,
   meanFormantConfidence,
   prefersReducedMotion,
   segmentDistribution,
@@ -96,20 +95,31 @@ export function Visualizations() {
     .join("; ");
 
   return (
-    <article className="prose prose--wide">
-      <h1>Visualizations</h1>
-      <p className="lede">
-        These are the <code>sonorant-react</code> components rendering real analysis output. The
-        recorded fixtures were produced by the native Rust core (
-        <code>scripts/demo-fixture.mjs</code>); the live mode drives the same WASM core from your
-        microphone.
-      </p>
+    <article className="prose prose--wide vis">
+      <nav className="breadcrumb" aria-label="Breadcrumb">
+        <ol>
+          <li>
+            <a href="#/">Home</a>
+          </li>
+          <li aria-current="page">Visualizations</li>
+        </ol>
+      </nav>
 
-      <section aria-labelledby="controls" className="demo-controls">
+      <header className="vis__header">
+        <h1>Visualizations</h1>
+        <p className="lede">
+          These are the <code>sonorant-react</code> components rendering real analysis output. The
+          recorded fixtures were produced by the native Rust core (
+          <code>scripts/demo-fixture.mjs</code>); the live mode drives the same WASM core from your
+          microphone.
+        </p>
+      </header>
+
+      <section aria-labelledby="controls" className="vis-card demo-controls">
         <h2 id="controls" className="visually-hidden">
           Controls
         </h2>
-        <div role="group" aria-label="Data source">
+        <div className="segmented" role="group" aria-label="Data source">
           <button
             type="button"
             aria-pressed={mode === "fixture"}
@@ -126,9 +136,9 @@ export function Visualizations() {
         </div>
 
         {mode === "fixture" ? (
-          <div role="group" aria-label="Fixture playback" className="demo-controls__row">
-            <label>
-              Fixture{" "}
+          <div role="group" aria-label="Fixture playback" className="demo-controls__row vis-controls">
+            <label className="field">
+              <span className="field__label">Fixture</span>
               <select value={fixtureId} onChange={(e) => setFixtureId(e.target.value)}>
                 {FIXTURES.map((f) => (
                   <option key={f.id} value={f.id}>
@@ -137,18 +147,26 @@ export function Visualizations() {
                 ))}
               </select>
             </label>
-            <button
-              type="button"
-              onClick={() => {
-                if (cursor >= fixture.frames.length - 1) setCursor(0);
-                setPlaying((p) => !p);
-              }}
-              disabled={reducedMotion}
-            >
-              {playing ? "Pause" : "Play"}
-            </button>
-            <label>
-              Frame {cursor + 1} of {fixture.frames.length}{" "}
+            <div className="playback">
+              <button
+                type="button"
+                className="vis-button vis-button--primary"
+                onClick={() => {
+                  if (cursor >= fixture.frames.length - 1) setCursor(0);
+                  setPlaying((p) => !p);
+                }}
+                disabled={reducedMotion}
+              >
+                {playing ? "Pause" : "Play"}
+              </button>
+              <span className="playback__count" aria-live="off">
+                Frame {cursor + 1} of {fixture.frames.length}
+              </span>
+            </div>
+            <label className="field">
+              <span className="visually-hidden">
+                Frame {cursor + 1} of {fixture.frames.length}
+              </span>
               <input
                 type="range"
                 min={0}
@@ -168,70 +186,109 @@ export function Visualizations() {
             )}
           </div>
         ) : (
-          <div role="group" aria-label="Live capture" className="demo-controls__row">
-            {live.status !== "running" ? (
-              <button type="button" onClick={() => void live.start()}>
-                {live.status === "starting" ? "Starting…" : "Start microphone"}
+          <div role="group" aria-label="Live capture" className="demo-controls__row vis-controls">
+            <div className="playback">
+              {live.status !== "running" ? (
+                <button
+                  type="button"
+                  className="vis-button vis-button--primary"
+                  onClick={() => void live.start()}
+                >
+                  {live.status === "starting" ? "Starting…" : "Start microphone"}
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  className="vis-button vis-button--primary"
+                  onClick={() => void live.stop()}
+                >
+                  Stop
+                </button>
+              )}
+              <button
+                type="button"
+                className="vis-button"
+                onClick={() => setLiveFrames([])}
+                disabled={liveFrames.length === 0}
+              >
+                Clear
               </button>
-            ) : (
-              <button type="button" onClick={() => void live.stop()}>
-                Stop
-              </button>
-            )}
-            <button type="button" onClick={() => setLiveFrames([])} disabled={liveFrames.length === 0}>
-              Clear
-            </button>
+            </div>
             <p className="note" role="status">
               {live.status === "running"
                 ? "Listening. Speak or sustain a vowel; the pad fills as frames arrive."
                 : live.error
                   ? `The microphone could not be opened: ${live.error}`
-                  : "The microphone is only opened when you press Start. Nothing is stored or sent anywhere."}
+                  : "Microphone is off."}
             </p>
           </div>
         )}
+
+        <p className="note vis-privacy">
+          The microphone is only opened when you press Start. Nothing is stored or sent anywhere.
+        </p>
       </section>
 
-      <section aria-labelledby="pad">
+      <section aria-labelledby="pad" className="vis-card">
         <h2 id="pad">Pitch and resonance pad</h2>
+        <ul className="vis-legend" aria-label="Pad legend">
+          <li>
+            <span className="vis-legend__key vis-legend__key--pitch" aria-hidden="true" />
+            Pitch (Hz) across — circles
+          </li>
+          <li>
+            <span className="vis-legend__key vis-legend__key--resonance" aria-hidden="true" />
+            Resonance (st) up — squares
+          </li>
+        </ul>
         <VoicePad frames={shown} />
+        <p className="note">Smoothed for display only — never stored, exported, or shown as a number.</p>
       </section>
 
-      <div className="demo-grid">
-        <section aria-labelledby="summary">
+      <div className="vis-grid">
+        <section aria-labelledby="summary" className="vis-card">
           <h2 id="summary">Summary</h2>
-          {current ? <FrameSummary frame={current} /> : <p className="note">No frames yet.</p>}
+          {current ? (
+            <FrameSummary frame={current} heading="Frame summary" />
+          ) : (
+            <p className="note">No frames yet.</p>
+          )}
           {current && <FlagList flags={current.flags} />}
         </section>
 
-        <section aria-labelledby="quality">
+        <section aria-labelledby="quality" className="vis-card">
           <h2 id="quality">Voice quality</h2>
           {current ? (
             <QualityMeters frame={current} />
           ) : (
             <p className="note">No frames yet.</p>
           )}
+          <p className="note">
+            No single composite score. Every reading is shown separately with its own units.
+          </p>
         </section>
       </div>
 
-      <section aria-labelledby="trend">
+      <section aria-labelledby="trend" className="vis-card">
         <h2 id="trend">Resonance over time</h2>
+        <p className="note">Display only — these points are not stored or exported.</p>
         <TrendChart series={series} />
         {distribution && <p className="note">Distribution — {distribution}.</p>}
         <p className="note">{alt.summary}</p>
       </section>
 
-      <section aria-labelledby="boundary">
+      <section aria-labelledby="boundary" className="vis-card">
         <h2 id="boundary">Measurement-version boundaries</h2>
         <p className="note">
-          <strong>Illustrative data.</strong> This series is not a measurement. It exists only to show
-          that a chart must mark — and, when it would mislead, stop at — a change in the software that
-          produced the numbers.
+          <strong>Illustrative data — not a measurement.</strong> This series exists only to show
+          that a chart must mark — and, when it would mislead, stop at — a change in the software
+          that produced the numbers. The dashed line and its label mark the boundary; the written
+          note below the chart says what changed.
         </p>
         <TrendChart series={ILLUSTRATIVE_BOUNDARY} title="Illustrative trend with a version boundary" />
       </section>
 
-      <section aria-labelledby="source">
+      <section aria-labelledby="source" className="vis-card">
         <h2 id="source">Where this data comes from</h2>
         <p>
           {mode === "fixture" ? (
@@ -247,6 +304,15 @@ export function Visualizations() {
           )}
         </p>
       </section>
+
+      <footer className="vis-cta">
+        <a className="vis-cta__link" href="#/guide">
+          Read the developer guide
+        </a>
+        <p className="note vis-cta__note">
+          See the <a href="#/packages">packages page</a> for every export and crate.
+        </p>
+      </footer>
     </article>
   );
 }

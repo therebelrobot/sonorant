@@ -107,6 +107,29 @@ async function main() {
       (await page.locator("figure.sonorant-trend svg path").count()) >= 1,
     );
 
+    const visText = await page.locator("article.vis").innerText();
+    check("the visualizations page shows a breadcrumb", (await page.locator("nav.breadcrumb").count()) === 1);
+    check(
+      "the pad legend names both axes and shapes",
+      /Pitch \(Hz\) across/.test(visText) &&
+        /Resonance \(st\) up/.test(visText) &&
+        /circles/.test(visText) &&
+        /squares/.test(visText),
+    );
+    check(
+      "the microphone privacy note is shown before Start",
+      /only opened when you press Start/.test(visText),
+    );
+    check("the no-composite-score note is shown", /No single composite score/.test(visText));
+    check(
+      "the illustrative boundary caveat is shown",
+      /Illustrative data — not a measurement/.test(visText),
+    );
+    check(
+      "the developer guide CTA is present",
+      (await page.getByRole("link", { name: "Read the developer guide" }).count()) >= 1,
+    );
+
     await page.goto(`${BASE}#/`, { waitUntil: "networkidle" });
     check(
       "the home header shows the Direction B brand mark",
