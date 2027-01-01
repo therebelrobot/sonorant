@@ -3,6 +3,7 @@ import { createRoot } from "react-dom/client";
 
 import "sonorant-react/styles.css";
 import "./styles.css";
+import "./visualizations.css";
 import { App } from "./App";
 
 // Apply the saved theme before React renders, so there is no flash. Kept here
