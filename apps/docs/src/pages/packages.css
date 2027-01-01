@@ -1,5 +1,4 @@
-/* Packages page (issue #52). Scoped under .packages so the page stays
-   self-contained until the shared docs redesign lands. */
+/* Packages page (issue #52). Scoped under .packages to match the docs cards. */
 
 .packages .breadcrumb ol {
   display: flex;
@@ -166,11 +165,6 @@
   margin: 32px 0 8px;
 }
 
-.packages__actions .site-nav__link {
-  text-decoration: none;
-  display: inline-flex;
-}
-
 .packages .button {
   display: inline-flex;
   align-items: center;
@@ -194,11 +188,10 @@
   color: var(--ink);
 }
 
-.packages__actions .site-nav__link:hover .button {
+.packages__actions .button:hover {
   text-decoration: underline;
 }
 
-.packages .site-nav__link:focus-visible .button,
 .packages a:focus-visible,
 .packages button:focus-visible {
   outline: 2px solid var(--accent);

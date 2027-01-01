@@ -1,18 +1,67 @@
+import type { MouseEvent } from "react";
+
+import { Callout } from "../components/Callout";
 import { Code } from "../components/Code";
 import { Link } from "../App";
 
+const SECTIONS = [
+  ["install", "Install"],
+  ["load", "Load the core"],
+  ["frames", "What a frame contains"],
+  ["render", "Render with sonorant-react"],
+  ["cli", "Command-line tools"],
+  ["build", "Build from source"],
+  ["architecture", "Architecture"],
+] as const;
+
 export function Guide() {
+  const jumpTo = (event: MouseEvent<HTMLAnchorElement>, id: string) => {
+    event.preventDefault();
+    const target = document.getElementById(id);
+    if (!target) return;
+    const reduce = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+    target.scrollIntoView({ behavior: reduce ? "auto" : "smooth", block: "start" });
+    target.focus({ preventScroll: true });
+  };
+
   return (
-    <article className="prose">
-      <h1>Developer guide</h1>
-      <p className="lede">
-        TypeScript is the UI and orchestration layer only. All acoustic maths lives in the Rust core,
-        compiled to WASM for the browser and to native for the CLI and desktop. You drive the same
-        core through the same contract from every surface.
-      </p>
+    <article className="prose guide">
+      <nav className="breadcrumb" aria-label="Breadcrumb">
+        <ol>
+          <li>
+            <a href="#/">Home</a>
+          </li>
+          <li aria-current="page">Developer guide</li>
+        </ol>
+      </nav>
+      <header className="guide__header">
+        <h1>Developer guide</h1>
+        <p className="lede">
+          TypeScript is the UI and orchestration layer only. All acoustic maths lives in the Rust
+          core, compiled to WASM for the browser and to native for the CLI and desktop. You drive
+          the same core through the same contract from every surface.
+        </p>
+      </header>
+
+      <nav className="toc" aria-labelledby="toc-heading">
+        <p id="toc-heading" className="toc__title">
+          On this page
+        </p>
+        <ul className="toc__list">
+          {SECTIONS.map(([id, label]) => (
+            <li key={id}>
+              <a href={`#${id}`} onClick={(event) => jumpTo(event, id)}>
+                {label}
+              </a>
+            </li>
+          ))}
+        </ul>
+      </nav>
 
       <section aria-labelledby="install">
-        <h2 id="install">Install</h2>
+        <h2 id="install" tabIndex={-1}>
+          Install
+        </h2>
         <Code label="shell">{`npm install sonorant           # the WASM core wrapper
 npm install sonorant-react     # optional: ready-made React visualizations`}</Code>
         <p>
@@ -23,7 +72,9 @@ npm install sonorant-react     # optional: ready-made React visualizations`}</Co
       </section>
 
       <section aria-labelledby="load">
-        <h2 id="load">Load the core and analyse PCM</h2>
+        <h2 id="load" tabIndex={-1}>
+          Load the core and analyse PCM
+        </h2>
         <p>
           The core takes mono <code>Float32Array</code> PCM and emits frames. Configure it once, then
           push audio as it arrives.
@@ -38,14 +89,16 @@ function onAudio(pcm: Float32Array) {
   const frames = decodeFrames(framesView(engine));  // re-read the view after every push
   render(frames);
 }`}</Code>
-        <p className="note">
+        <Callout title="Re-create the view after each push">
           The frame block is a flat <code>Float32Array</code> over the WASM memory, so re-create the
           view after each push — the buffer can move.
-        </p>
+        </Callout>
       </section>
 
       <section aria-labelledby="frames">
-        <h2 id="frames">What a frame contains</h2>
+        <h2 id="frames" tabIndex={-1}>
+          What a frame contains
+        </h2>
         <p>
           Each frame carries pitch with its confidence, up to five formants with confidences, voice
           quality (HNR, CPP, spectral tilt, H1–H2, centroid), the session-relative formant scale in
@@ -62,15 +115,17 @@ function onAudio(pcm: Float32Array) {
   spl_db: number;                // NaN until a calibration is attached
   flags: number;                 // CLIPPED | LOW_SNR | CREAK | SUBHARMONIC | ...
 }`}</Code>
-        <p className="note">
+        <Callout title="A missing confidence is not displayable">
           A frame without a confidence is not displayable, and a value the core could not measure is{" "}
           <code>NaN</code> — not zero. <code>spl_db</code> stays <code>NaN</code> until a real
           calibration exists.
-        </p>
+        </Callout>
       </section>
 
       <section aria-labelledby="render">
-        <h2 id="render">Render with sonorant-react</h2>
+        <h2 id="render" tabIndex={-1}>
+          Render with sonorant-react
+        </h2>
         <Code label="Live.tsx">{`import { VoicePad, FrameSummary, QualityMeters } from "sonorant-react";
 import "sonorant-react/styles.css";
 
@@ -93,7 +148,9 @@ export function Live({ frames }) {
       </section>
 
       <section aria-labelledby="cli">
-        <h2 id="cli">The command-line tools</h2>
+        <h2 id="cli" tabIndex={-1}>
+          The command-line tools
+        </h2>
         <p>
           The native Rust binary is the batch analyser and fixture generator; the npm{" "}
           <code>sonorant-cli</code> is the user-facing Ink front end. Both drive the same core.
@@ -106,15 +163,17 @@ sonorant-cli fixture recording.wav --out fixtures/reference/recording.json
 
 # Generate a synthetic reference vowel.
 sonorant-cli synth --f0 200 --formant-scale 1.1 --out reference.wav`}</Code>
-        <p className="note">
+        <Callout tone="caution" title="Without --session the scale is zero">
           <code>--session</code> applies the session baseline, so <code>scale_semitones</code> is
           meaningful. Without it the column is present but zero — the raw framing does not know the
           session.
-        </p>
+        </Callout>
       </section>
 
       <section aria-labelledby="build">
-        <h2 id="build">Build from source</h2>
+        <h2 id="build" tabIndex={-1}>
+          Build from source
+        </h2>
         <Code label="shell">{`npm ci
 npm run wasm:build   # regenerate packages/sonorant/pkg from crates/sonorant-ffi
 npm run build        # the web bundle, the docs site, and the npm packages
@@ -127,7 +186,9 @@ cargo build --release -p sonorant-cli`}</Code>
       </section>
 
       <section aria-labelledby="architecture">
-        <h2 id="architecture">Architecture, in brief</h2>
+        <h2 id="architecture" tabIndex={-1}>
+          Architecture, in brief
+        </h2>
         <ul>
           <li>
             <strong>One core, four targets.</strong> The same Rust core compiles to{" "}
@@ -154,6 +215,12 @@ cargo build --release -p sonorant-cli`}</Code>
           </li>
         </ul>
       </section>
+
+      <p className="guide-cta">
+        <a className="guide-cta__link" href="#/visualizations">
+          Continue to Visualizations
+        </a>
+      </p>
     </article>
   );
 }

@@ -1,4 +1,3 @@
-import { Link } from "../App";
 import "./packages.css";
 
 const NPM = [
@@ -104,12 +103,12 @@ export function Packages() {
       </section>
 
       <nav className="packages__actions" aria-label="Next steps">
-        <Link to="/guide">
-          <span className="button button--primary">Read the developer guide</span>
-        </Link>
-        <Link to="/visualizations">
-          <span className="button button--secondary">Try the visualizations</span>
-        </Link>
+        <a className="button button--primary" href="#/guide">
+          Read the developer guide
+        </a>
+        <a className="button button--secondary" href="#/visualizations">
+          Try the visualizations
+        </a>
       </nav>
     </article>
   );

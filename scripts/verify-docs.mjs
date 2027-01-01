@@ -86,7 +86,9 @@ async function main() {
       args: ["--use-fake-ui-for-media-stream", "--use-fake-device-for-media-stream"],
     });
     const context = await browser.newContext();
-    await context.grantPermissions(["microphone"], { origin: BASE });
+    await context.grantPermissions(["microphone", "clipboard-read", "clipboard-write"], {
+      origin: BASE,
+    });
     const page = await context.newPage();
     page.on("console", (msg) => {
       if (msg.type() === "error") consoleErrors.push(msg.text());
@@ -105,10 +107,97 @@ async function main() {
       (await page.locator("figure.sonorant-trend svg path").count()) >= 1,
     );
 
+    const visText = await page.locator("article.vis").innerText();
+    check("the visualizations page shows a breadcrumb", (await page.locator("nav.breadcrumb").count()) === 1);
+    check(
+      "the pad legend names both axes and shapes",
+      /Pitch \(Hz\) across/.test(visText) &&
+        /Resonance \(st\) up/.test(visText) &&
+        /circles/.test(visText) &&
+        /squares/.test(visText),
+    );
+    check(
+      "the microphone privacy note is shown before Start",
+      /only opened when you press Start/.test(visText),
+    );
+    check("the no-composite-score note is shown", /No single composite score/.test(visText));
+    check(
+      "the illustrative boundary caveat is shown",
+      /Illustrative data — not a measurement/.test(visText),
+    );
+    check(
+      "the developer guide CTA is present",
+      (await page.getByRole("link", { name: "Read the developer guide" }).count()) >= 1,
+    );
+
+    await page.goto(`${BASE}#/`, { waitUntil: "networkidle" });
+    check(
+      "the home header shows the Direction B brand mark",
+      (await page.locator("header .brand svg").count()) === 1,
+    );
+    check("the home shows two audience cards", (await page.locator(".audience-card").count()) === 2);
+    check(
+      "the practice tool CTA uses the safe fallback",
+      (await page.getByRole("link", { name: "Open the practice tool" }).getAttribute("href")) ===
+        "#/visualizations",
+    );
+    check(
+      "the audience CTAs route to the right pages",
+      (await page.getByRole("link", { name: "Read the developer guide" }).getAttribute("href")) ===
+        "#/guide" &&
+        (await page.getByRole("link", { name: "Browse packages" }).getAttribute("href")) ===
+          "#/packages" &&
+        (await page.getByRole("link", { name: "Try the visualizations" }).getAttribute("href")) ===
+          "#/visualizations",
+    );
+    check(
+      "the plateau card is marked illustrative",
+      /ILLUSTRATIVE — not a measurement/.test(await page.locator(".plateau-card").innerText()),
+    );
+    check("all eight principles remain", (await page.locator(".principles__row").count()) === 8);
+
+    const themeButton = page.getByRole("button", { name: /theme$/ });
+    const beforeTheme = await page.evaluate(() => document.documentElement.dataset.theme);
+    await themeButton.click();
+    const savedTheme = await page.evaluate(() => ({
+      theme: document.documentElement.dataset.theme,
+      stored: localStorage.getItem("sonorant-docs-theme"),
+    }));
+    check(
+      "theme toggle flips and persists",
+      savedTheme.theme !== beforeTheme && savedTheme.stored === savedTheme.theme,
+    );
+    await themeButton.click();
+
+    await page.setViewportSize({ width: 390, height: 844 });
+    const menuButton = page.getByRole("button", { name: "Open navigation menu" });
+    const menuBox = await menuButton.boundingBox();
+    check(
+      "mobile menu button is at least 44×44",
+      Boolean(menuBox && menuBox.width >= 44 && menuBox.height >= 44),
+      menuBox ? `${Math.round(menuBox.width)}×${Math.round(menuBox.height)}` : "missing",
+    );
+    await menuButton.click();
+    const primaryNav = page.getByRole("navigation", { name: "Primary" });
+    const mobileLinks = await primaryNav.getByRole("link").count();
+    check(
+      "mobile menu opens the four-route panel",
+      mobileLinks === 4 && (await primaryNav.getByRole("link").first().isVisible()),
+      `${mobileLinks} link(s)`,
+    );
+    await page.keyboard.press("Escape");
+    check(
+      "mobile menu closes on Escape",
+      (await page
+        .getByRole("button", { name: "Open navigation menu" })
+        .getAttribute("aria-expanded")) === "false",
+    );
+    await page.setViewportSize({ width: 1280, height: 720 });
+
     for (const [hash, heading] of [
       ["#/guide", "Developer guide"],
       ["#/packages", "Packages"],
-      ["#/", "Sonorant"],
+      ["#/", "See what is actually changing in your voice."],
     ]) {
       await page.goto(`${BASE}${hash}`, { waitUntil: "domcontentloaded" });
       const visible = await page
@@ -168,6 +257,65 @@ async function main() {
     );
     check("the packages page does not overflow at 390px", !packagesOverflow);
     await page.setViewportSize({ width: 1280, height: 800 });
+
+    await page.goto(`${BASE}#/guide`, { waitUntil: "domcontentloaded" });
+    const tocLinks = page.getByRole("navigation", { name: "On this page" }).getByRole("link");
+    check("the guide outline lists all seven sections", (await tocLinks.count()) === 7);
+    const sectionAnchors = await page.locator("article.prose h2[id]").count();
+    check("all seven guide sections have stable ids", sectionAnchors === 7, `${sectionAnchors}`);
+    check(
+      "the guide breadcrumb links back home",
+      (await page
+        .getByRole("navigation", { name: "Breadcrumb" })
+        .getByRole("link", { name: "Home" })
+        .getAttribute("href")) === "#/",
+    );
+    check("the guide uses three callouts", (await page.locator(".callout").count()) === 3);
+    check(
+      "the guide ends with the Continue CTA",
+      (await page.getByRole("link", { name: "Continue to Visualizations" }).getAttribute("href")) ===
+        "#/visualizations",
+    );
+
+    await tocLinks.getByText("Architecture").click();
+    await page.waitForTimeout(400);
+    check(
+      "the outline link moves keyboard focus to its section",
+      (await page.evaluate(() => document.activeElement?.id)) === "architecture",
+    );
+
+    const firstCopy = page.locator(".code").first().getByRole("button", { name: /^Copy/ });
+    await firstCopy.click();
+    await page.waitForFunction(
+      () => document.querySelector(".code__status")?.textContent?.includes("Copied."),
+      null,
+      { timeout: 3000 },
+    );
+    const copied = await page.evaluate(() => navigator.clipboard.readText());
+    check(
+      "the Copy control copies the exact code sample",
+      copied === (await page.locator(".code__pre code").first().textContent()),
+    );
+
+    await page.evaluate(() => {
+      Object.defineProperty(navigator, "clipboard", {
+        configurable: true,
+        value: { writeText: () => Promise.reject(new Error("denied")) },
+      });
+    });
+    await page.locator(".code").nth(1).getByRole("button", { name: /^Copy/ }).click();
+    const failed = await page
+      .waitForFunction(
+        () => document.querySelectorAll(".code__status")[1]?.textContent?.includes("Copy failed"),
+        null,
+        { timeout: 3000 },
+      )
+      .then(() => true)
+      .catch(() => false);
+    check(
+      "clipboard failure leaves a recoverable selection",
+      failed && (await page.evaluate(() => (window.getSelection()?.toString() ?? "").length > 0)),
+    );
 
     check("no console errors", consoleErrors.length === 0, consoleErrors.join(" | "));
 
