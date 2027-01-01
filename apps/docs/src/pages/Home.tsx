@@ -39,7 +39,7 @@ export function Home() {
             <h3 id="trainee-heading">For patients &amp; voice trainees</h3>
             <p className="audience-card__body">
               Practise on your own device. See pitch and resonance separately, set your own targets,
-              and keep your history local. No account, no server, no telemetry.
+              and keep your history local.
             </p>
             <ul className="audience-card__features">
               <li>Live pitch × resonance feedback</li>
@@ -97,6 +97,8 @@ export function Home() {
             Voice modification is a slow, embodied skill. Progress depends on feedback, and the
             feedback available today is either a clinician&rsquo;s ear at infrequent appointments or
             a consumer app that measures the wrong quantity. People raise their pitch and plateau.
+          </p>
+          <p>
             Pitch is not the dominant cue for how a voice is gendered — vocal-tract resonance is —
             and resonance is rarely measured, because measuring it correctly means normalising out
             the vowel.
@@ -112,7 +114,7 @@ export function Home() {
           </p>
           <div className="plateau-card__chart">
             <svg
-              viewBox="0 0 380 140"
+              viewBox="0 0 380 133"
               role="img"
               aria-labelledby="plateau-svg-title plateau-svg-desc"
             >
@@ -121,26 +123,26 @@ export function Home() {
                 Pitch rises and then plateaus; resonance stays flat. Illustrative only — not a
                 measurement.
               </desc>
-              <line className="plateau-grid" x1="20" y1="30" x2="250" y2="30" />
-              <line className="plateau-grid" x1="20" y1="62" x2="250" y2="62" />
-              <line className="plateau-grid" x1="20" y1="94" x2="250" y2="94" />
-              <line className="plateau-grid" x1="20" y1="126" x2="250" y2="126" />
+              <line className="plateau-grid" x1="20" y1="22" x2="330" y2="22" />
+              <line className="plateau-grid" x1="20" y1="56" x2="330" y2="56" />
+              <line className="plateau-grid" x1="20" y1="90" x2="330" y2="90" />
               <path
                 className="plateau-line plateau-line--pitch"
-                d="M20 126 C42 120 54 48 88 36 C112 28 150 30 245 30"
+                d="M20 116 C42 110 54 34 88 16 C112 8 150 10 245 10"
               />
-              <path className="plateau-line plateau-line--resonance" d="M20 100 L245 100" />
-              <text className="plateau-label plateau-label--pitch" x="258" y="34">
+              <path className="plateau-line plateau-line--resonance" d="M20 97 L245 97" />
+              <text className="plateau-label plateau-label--pitch" x="295" y="36">
                 pitch
               </text>
-              <text className="plateau-label plateau-label--resonance" x="258" y="104">
+              <text className="plateau-label plateau-label--resonance" x="295" y="110">
                 resonance
               </text>
             </svg>
           </div>
           <figcaption className="plateau-card__note">
-            <strong>ILLUSTRATIVE — not a measurement.</strong> Pitch climbs, then stops paying off.
-            Resonance — the line that actually moves how a voice reads — never changed.
+            <span className="visually-hidden">ILLUSTRATIVE — not a measurement. </span>
+            Pitch climbs, then stops paying off. Resonance — the line that actually moves how a
+            voice reads — never changed.
           </figcaption>
         </figure>
       </section>

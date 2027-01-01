@@ -65,7 +65,8 @@ function ThemeToggle() {
       aria-pressed={theme === "dark"}
       onClick={() => setTheme(theme === "dark" ? "light" : "dark")}
     >
-      {theme === "dark" ? "Light" : "Dark"} theme
+      {theme === "dark" ? "Light" : "Dark"}
+      <span className="theme-toggle__suffix"> theme</span>
     </button>
   );
 }
