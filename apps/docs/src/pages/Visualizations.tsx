@@ -9,7 +9,6 @@ import {
   meanFormantConfidence,
   prefersReducedMotion,
   segmentDistribution,
-  trendTextAlternative,
 } from "sonorant-react";
 import type { TrendPoint, VoiceFrame } from "sonorant-react";
 
@@ -85,7 +84,6 @@ export function Visualizations() {
   const current = shown[shown.length - 1];
 
   const series = seriesFromFrames(shown, "scale");
-  const alt = trendTextAlternative(series);
   const distribution = series.segments
     .map((segment) => {
       const d = segmentDistribution(segment.points);
@@ -108,9 +106,8 @@ export function Visualizations() {
       <header className="vis__header">
         <h1>Visualizations</h1>
         <p className="lede">
-          These are the <code>sonorant-react</code> components rendering real analysis output. The
-          recorded fixtures were produced by the native Rust core (
-          <code>scripts/demo-fixture.mjs</code>); the live mode drives the same WASM core from your
+          The <code>sonorant-react</code> components rendering real analysis output. Recorded
+          fixtures come from the Rust core; live mode drives the same WASM core from your
           microphone.
         </p>
       </header>
@@ -249,7 +246,7 @@ export function Visualizations() {
         <section aria-labelledby="summary" className="vis-card">
           <h2 id="summary">Summary</h2>
           {current ? (
-            <FrameSummary frame={current} heading="Frame summary" />
+            <FrameSummary frame={current} />
           ) : (
             <p className="note">No frames yet.</p>
           )}
@@ -259,7 +256,10 @@ export function Visualizations() {
         <section aria-labelledby="quality" className="vis-card">
           <h2 id="quality">Voice quality</h2>
           {current ? (
-            <QualityMeters frame={current} />
+            <QualityMeters
+              frame={current}
+              channels={["hnr", "cpp", "tilt", "h1_h2", "centroid"]}
+            />
           ) : (
             <p className="note">No frames yet.</p>
           )}
@@ -274,7 +274,6 @@ export function Visualizations() {
         <p className="note">Display only — these points are not stored or exported.</p>
         <TrendChart series={series} />
         {distribution && <p className="note">Distribution — {distribution}.</p>}
-        <p className="note">{alt.summary}</p>
       </section>
 
       <section aria-labelledby="boundary" className="vis-card">
