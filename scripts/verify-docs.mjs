@@ -130,6 +130,159 @@ async function main() {
       (await page.getByRole("link", { name: "Read the developer guide" }).count()) >= 1,
     );
 
+    // Mobile layout parity (issue #51): measured at 390×844 against D04.
+    await page.setViewportSize({ width: 390, height: 844 });
+    const visLayout = await page.evaluate(() => {
+      const vw = window.innerWidth;
+      const de = document.documentElement;
+      const overflowing = [...document.querySelectorAll("article.vis *")]
+        .filter((el) => !el.closest("svg") && el.getBoundingClientRect().right > vw + 0.5)
+        .map((el) => `${el.tagName}.${String(el.className)}`);
+      const controls = document.querySelector(".vis-card.demo-controls")?.getBoundingClientRect();
+      const card = document.querySelector("#pad")?.closest(".vis-card");
+      const padSvg = document.querySelector("figure.sonorant-pad svg")?.getBoundingClientRect();
+      const legend = document.querySelector(".vis-legend")?.getBoundingClientRect();
+      const meters = document.querySelector(".sonorant-meters");
+      const rows = [...document.querySelectorAll(".sonorant-meters__row")].map((el) => {
+        const r = el.getBoundingClientRect();
+        return { height: r.height, width: r.width, right: r.right };
+      });
+      const overWidth = (el) => el.scrollWidth > el.clientWidth + 1;
+      const labels = [...document.querySelectorAll(".sonorant-meters__label")].map(overWidth);
+      const values = [...document.querySelectorAll(".sonorant-meters__value")].map(overWidth);
+      const row = document.querySelector(".sonorant-meters__row");
+      const trend = document.querySelector('section[aria-labelledby="trend"]');
+      return {
+        scrollWidth: de.scrollWidth,
+        innerWidth: vw,
+        overflowing,
+        controlsBottom: controls?.bottom ?? null,
+        padTop: card?.getBoundingClientRect().top ?? null,
+        padSvgTop: padSvg?.top ?? null,
+        legendBottom: legend?.bottom ?? null,
+        rowCount: rows.length,
+        metersHeight: meters?.getBoundingClientRect().height ?? null,
+        metersRight: meters?.getBoundingClientRect().right ?? null,
+        rows,
+        anyLabelOverflow: labels.some(Boolean),
+        anyValueOverflow: values.some(Boolean),
+        barHeight: row ? getComputedStyle(row, "::after").height : null,
+        trendSummaryCount: (trend?.innerText.match(/Resonance \(semitones\) trend is/g) ?? [])
+          .length,
+      };
+    });
+    check(
+      "the visualizations page does not overflow horizontally at 390px",
+      visLayout.scrollWidth === visLayout.innerWidth && visLayout.overflowing.length === 0,
+      visLayout.overflowing.join(", "),
+    );
+    check(
+      "controls are complete and the pad header/legend/upper plot are in the first paint",
+      visLayout.controlsBottom !== null &&
+        visLayout.controlsBottom <= 844 &&
+        visLayout.padTop !== null &&
+        visLayout.padTop < 844 &&
+        visLayout.legendBottom !== null &&
+        visLayout.legendBottom < 844 &&
+        visLayout.padSvgTop !== null &&
+        visLayout.padSvgTop < 844,
+      `controls bottom ${Math.round(visLayout.controlsBottom ?? 0)}, pad ${Math.round(
+        visLayout.padTop ?? 0,
+      )}, plot ${Math.round(visLayout.padSvgTop ?? 0)}`,
+    );
+    check(
+      "voice-quality meters render five compact rows without broken words",
+      visLayout.rowCount >= 5 &&
+        visLayout.rowCount <= 6 &&
+        visLayout.metersHeight !== null &&
+        visLayout.metersHeight < 420 &&
+        visLayout.rows.every((r) => r.height <= 90 && r.right <= visLayout.innerWidth + 0.5) &&
+        !visLayout.anyLabelOverflow &&
+        !visLayout.anyValueOverflow,
+      `${visLayout.rowCount} row(s), ${Math.round(visLayout.metersHeight ?? 0)}px tall, max row ${Math.round(
+        Math.max(...visLayout.rows.map((r) => r.height)),
+      )}px`,
+    );
+    check(
+      "each voice-quality row carries a bar",
+      visLayout.barHeight === "4px",
+      String(visLayout.barHeight),
+    );
+    check(
+      "the resonance trend shows one visible summary",
+      visLayout.trendSummaryCount === 1,
+      `${visLayout.trendSummaryCount} occurrence(s)`,
+    );
+
+    // Controls interaction handoffs at mobile width.
+    const frameCount = page.locator(".playback__count");
+    await page.getByRole("button", { name: "Play" }).click();
+    const advanced = await page
+      .waitForFunction(
+        () => {
+          const m = /Frame (\d+) of (\d+)/.exec(
+            document.querySelector(".playback__count")?.textContent ?? "",
+          );
+          return m ? Number(m[1]) >= 3 && Number(m[1]) < 110 : false;
+        },
+        null,
+        { timeout: 5000 },
+      )
+      .then(() => true)
+      .catch(() => false);
+    check("Play advances the fixture frames", advanced, await frameCount.innerText());
+    await page.locator('input[type="range"]').focus();
+    await page.keyboard.press("Home");
+    const stopped = await page
+      .waitForFunction(
+        () => {
+          const m = /Frame (\d+) of (\d+)/.exec(
+            document.querySelector(".playback__count")?.textContent ?? "",
+          );
+          return (
+            m !== null &&
+            Number(m[1]) === 1 &&
+            document.querySelector(".playback .vis-button--primary")?.textContent?.trim() === "Play"
+          );
+        },
+        null,
+        { timeout: 3000 },
+      )
+      .then(() => true)
+      .catch(() => false);
+    check(
+      "the frame slider stops playback and selects a frame",
+      stopped,
+      await frameCount.innerText(),
+    );
+    await page.getByRole("button", { name: "Live microphone" }).click();
+    check(
+      "switching to live microphone does not open the microphone",
+      (await page.getByRole("button", { name: "Start microphone" }).count()) === 1 &&
+        /Microphone is off\./.test(await page.locator(".vis-controls .note").innerText()),
+    );
+    await page.getByRole("button", { name: "Recorded fixture" }).click();
+    check(
+      "switching back restores the fixture controls",
+      (await page.locator(".vis-controls select").count()) === 1 &&
+        (await page.getByRole("button", { name: "Play" }).count()) === 1,
+    );
+
+    const reducedContext = await browser.newContext({
+      viewport: { width: 390, height: 844 },
+      reducedMotion: "reduce",
+    });
+    const reducedPage = await reducedContext.newPage();
+    await reducedPage.goto(`${BASE}#/visualizations`, { waitUntil: "domcontentloaded" });
+    await reducedPage.waitForSelector("figure.sonorant-pad svg", { timeout: 15000 });
+    check(
+      "reduced motion disables Play and explains the slider alternative",
+      (await reducedPage.getByRole("button", { name: "Play" }).isDisabled()) &&
+        /reduced motion/.test(await reducedPage.locator(".vis-controls .note").innerText()),
+    );
+    await reducedContext.close();
+    await page.setViewportSize({ width: 1280, height: 720 });
+
     await page.goto(`${BASE}#/`, { waitUntil: "networkidle" });
     check(
       "the home header shows the Direction B brand mark",
