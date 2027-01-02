@@ -38,8 +38,7 @@ export function Guide() {
         <h1>Developer guide</h1>
         <p className="lede">
           TypeScript is the UI and orchestration layer only. All acoustic maths lives in the Rust
-          core, compiled to WASM for the browser and to native for the CLI and desktop. You drive
-          the same core through the same contract from every surface.
+          core, compiled to WASM for the browser and to native for the CLI and desktop.
         </p>
       </header>
 
@@ -62,8 +61,8 @@ export function Guide() {
         <h2 id="install" tabIndex={-1}>
           Install
         </h2>
-        <Code label="shell">{`npm install sonorant           # the WASM core wrapper
-npm install sonorant-react     # optional: ready-made React visualizations`}</Code>
+        <Code label="shell">{`npm install sonorant
+npm install sonorant-react`}</Code>
         <p>
           <code>sonorant</code> ships the <code>.wasm</code> core plus a typed loader that verifies
           the artifact&rsquo;s hash and ABI version at startup. <code>sonorant-react</code> is a
@@ -79,14 +78,14 @@ npm install sonorant-react     # optional: ready-made React visualizations`}</Co
           The core takes mono <code>Float32Array</code> PCM and emits frames. Configure it once, then
           push audio as it arrives.
         </p>
-        <Code label="analyse.ts">{`import { loadEngine, framesView, decodeFrames } from "sonorant";
-
-const engine = await loadEngine(48000);   // sample rate of your audio context
-engine.configure(2048, 512, 24);          // frame length, hop, LPC order
-
+        <Code label="analyse.ts">{`import { loadEngine, framesView,
+  decodeFrames } from "sonorant";
+const engine = await loadEngine(48000);
+engine.configure(2048, 512, 24);
 function onAudio(pcm: Float32Array) {
   engine.push(pcm);
-  const frames = decodeFrames(framesView(engine));  // re-read the view after every push
+  const frames = decodeFrames(
+    framesView(engine)); // re-read
   render(frames);
 }`}</Code>
         <Callout title="Re-create the view after each push">
@@ -106,14 +105,13 @@ function onAudio(pcm: Float32Array) {
         </p>
         <Code label="TypeScript">{`interface VoiceFrame {
   t_ms: number;
-  f0_hz: number;                 // <= 0 means unvoiced
-  f0_confidence: number;         // 0..1
-  formants: { hz: number; bandwidth_hz: number; confidence: number }[];
-  hnr_db: number;
-  cpp_db: number;
-  scale_semitones: number;       // resonance, relative to the session baseline
-  spl_db: number;                // NaN until a calibration is attached
-  flags: number;                 // CLIPPED | LOW_SNR | CREAK | SUBHARMONIC | ...
+  f0_hz: number; // <= 0 unvoiced
+  f0_confidence: number; // 0..1
+  formants: { hz: number;
+    confidence: number }[];
+  scale_semitones: number; // baseline
+  spl_db: number; // NaN uncalibrated
+  flags: number; // CLIPPED | ...
 }`}</Code>
         <Callout title="A missing confidence is not displayable">
           A frame without a confidence is not displayable, and a value the core could not measure is{" "}
@@ -126,18 +124,16 @@ function onAudio(pcm: Float32Array) {
         <h2 id="render" tabIndex={-1}>
           Render with sonorant-react
         </h2>
-        <Code label="Live.tsx">{`import { VoicePad, FrameSummary, QualityMeters } from "sonorant-react";
+        <Code label="Live.tsx">{`import { VoicePad, FrameSummary,
+  QualityMeters } from "sonorant-react";
 import "sonorant-react/styles.css";
-
 export function Live({ frames }) {
   const latest = frames.at(-1);
-  return (
-    <>
-      <VoicePad frames={frames} />
-      {latest && <FrameSummary frame={latest} />}
-      {latest && <QualityMeters frame={latest} />}
-    </>
-  );
+  return (<>
+    <VoicePad frames={frames} />
+    {latest && <FrameSummary frame={latest} />}
+    {latest && <QualityMeters frame={latest} />}
+  </>);
 }`}</Code>
         <p>
           Every component pairs its chart with a written alternative and spells confidence out in
@@ -155,14 +151,12 @@ export function Live({ frames }) {
           The native Rust binary is the batch analyser and fixture generator; the npm{" "}
           <code>sonorant-cli</code> is the user-facing Ink front end. Both drive the same core.
         </p>
-        <Code label="shell">{`# Analyse a WAV to CSV on stdout (frame per row).
-sonorant-cli analyse recording.wav --session > frames.csv
-
-# Write a regression fixture (JSON) for the conformance suite.
-sonorant-cli fixture recording.wav --out fixtures/reference/recording.json
-
-# Generate a synthetic reference vowel.
-sonorant-cli synth --f0 200 --formant-scale 1.1 --out reference.wav`}</Code>
+        <Code label="shell">{`sonorant-cli analyse recording.wav \\
+  --session > frames.csv
+sonorant-cli fixture recording.wav \\
+  --out fixtures/reference/take.json
+sonorant-cli synth --f0 200 \\
+  --formant-scale 1.1 --out ref.wav`}</Code>
         <Callout tone="caution" title="Without --session the scale is zero">
           <code>--session</code> applies the session baseline, so <code>scale_semitones</code> is
           meaningful. Without it the column is present but zero — the raw framing does not know the
@@ -175,9 +169,9 @@ sonorant-cli synth --f0 200 --formant-scale 1.1 --out reference.wav`}</Code>
           Build from source
         </h2>
         <Code label="shell">{`npm ci
-npm run wasm:build   # regenerate packages/sonorant/pkg from crates/sonorant-ffi
-npm run build        # the web bundle, the docs site, and the npm packages
-npm test             # node tests + the Rust conformance suite
+npm run wasm:build # regenerate pkg
+npm run build # web, docs, npm
+npm test # node + conformance
 cargo build --release -p sonorant-cli`}</Code>
         <p>
           After <code>wasm:build</code>, update <code>EXPECTED_WASM_SHA256</code> in{" "}
@@ -189,7 +183,7 @@ cargo build --release -p sonorant-cli`}</Code>
         <h2 id="architecture" tabIndex={-1}>
           Architecture, in brief
         </h2>
-        <ul>
+        <ul className="guide-architecture">
           <li>
             <strong>One core, four targets.</strong> The same Rust core compiles to{" "}
             <code>wasm32-unknown-unknown</code>, native desktop/mobile (Tauri 2), a native CLI, and

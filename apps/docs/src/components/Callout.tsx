@@ -11,7 +11,6 @@ export function Callout({
 }) {
   return (
     <aside className={`callout callout--${tone}`} aria-label={title}>
-      <p className="callout__kicker">{tone === "caution" ? "Caution" : "Note"}</p>
       <p className="callout__title">{title}</p>
       <div className="callout__body">{children}</div>
     </aside>

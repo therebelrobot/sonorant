@@ -317,6 +317,98 @@ async function main() {
       failed && (await page.evaluate(() => (window.getSelection()?.toString() ?? "").length > 0)),
     );
 
+    // Guide mobile layout against D03 (issue #50).
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto(`${BASE}#/guide`, { waitUntil: "domcontentloaded" });
+    await page.getByRole("heading", { name: "Developer guide", exact: false }).first().waitFor();
+    await page.evaluate(() => window.scrollTo(0, 0));
+    const tocColumns = await page.locator(".toc__list").evaluate((list) => {
+      const style = getComputedStyle(list);
+      const items = [...list.querySelectorAll("li")].map((li) => li.getBoundingClientRect());
+      const left = items.filter((box) => Math.abs(box.x - items[0].x) < 1).length;
+      return {
+        tracks: style.gridTemplateColumns.split(" ").filter(Boolean).length,
+        left,
+        right: items.length - left,
+      };
+    });
+    check(
+      "the guide outline is a two-column grid at 390px",
+      tocColumns.tracks === 2 && tocColumns.left === 4 && tocColumns.right === 3,
+      JSON.stringify(tocColumns),
+    );
+    const guideMobileOverflow = await page.evaluate(
+      () => document.documentElement.scrollWidth > document.documentElement.clientWidth + 1,
+    );
+    check("the guide page does not overflow at 390px", !guideMobileOverflow);
+    const codeBlocks = await page.locator(".code__pre").evaluateAll((pres) =>
+      pres.map((pre) => {
+        const style = getComputedStyle(pre);
+        const code = pre.querySelector("code");
+        const codeStyle = code ? getComputedStyle(code) : null;
+        return {
+          scroll: pre.scrollWidth - pre.clientWidth,
+          whiteSpace: codeStyle?.whiteSpace,
+          overflowWrap: codeStyle?.overflowWrap,
+        };
+      }),
+    );
+    check(
+      "guide code blocks fit 390px without arbitrary wrapping or overflow",
+      codeBlocks.length === 6 &&
+        codeBlocks.every(
+          (block) =>
+            block.scroll <= 1 &&
+            block.whiteSpace === "pre" &&
+            block.overflowWrap !== "anywhere",
+        ),
+      JSON.stringify(codeBlocks),
+    );
+    const calloutShape = await page.locator(".callout").evaluateAll((nodes) =>
+      nodes.map((node) => ({
+        kicker: node.querySelector(".callout__kicker")?.textContent ?? null,
+        title: node.querySelector(".callout__title")?.textContent ?? "",
+        body: node.querySelector(".callout__body")?.textContent ?? "",
+        border: getComputedStyle(node).borderLeftWidth,
+      })),
+    );
+    check(
+      "guide callouts show accent bar, title and body without kickers",
+      calloutShape.length === 3 &&
+        calloutShape.every(
+          (callout) => callout.kicker === null && callout.title.length > 0 && callout.body.length > 0,
+        ) &&
+        calloutShape.every((callout) => callout.border === "4px"),
+      JSON.stringify(calloutShape),
+    );
+    const architectureRows = await page
+      .locator(".guide-architecture li")
+      .evaluateAll((items) =>
+        items.map((item) => {
+          const style = getComputedStyle(item);
+          return {
+            border: style.borderLeftWidth,
+            marker: style.listStyleType,
+            text: item.textContent?.trim() ?? "",
+          };
+        }),
+      );
+    check(
+      "the architecture statements render as accent-bar rows",
+      architectureRows.length === 5 &&
+        architectureRows.every(
+          (row) => row.border === "3px" && row.marker === "none" && row.text.length > 0,
+        ),
+      JSON.stringify(architectureRows),
+    );
+    const installBlock = await page.locator(".code").first().boundingBox();
+    check(
+      "the Install code block is visible within the first 390x844 paint",
+      installBlock !== null && installBlock.y >= 0 && installBlock.y + installBlock.height <= 844,
+      JSON.stringify(installBlock),
+    );
+    await page.setViewportSize({ width: 1280, height: 800 });
+
     check("no console errors", consoleErrors.length === 0, consoleErrors.join(" | "));
 
     // The live path loads the real WASM core and captures the (fake) microphone.
